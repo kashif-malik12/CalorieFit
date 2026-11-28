@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - marketing/play-listing.json
+      - scripts/update_play_listing.py
   workflow_dispatch:
 
 permissions:

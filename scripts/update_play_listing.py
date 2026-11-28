@@ -4,6 +4,7 @@ from pathlib import Path
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 
 PACKAGE_NAME = "com.caloriefit.app"
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
@@ -12,7 +13,7 @@ SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 def main():
     secret = os.environ.get("PLAY_STORE_JSON_KEY")
     if not secret:
-        raise SystemExit("The Play Store service-account secret is missing.")
+        raise RuntimeError("PLAY_STORE_JSON_KEY is missing or unavailable to this workflow.")
     copy = json.loads(Path("marketing/play-listing.json").read_text(encoding="utf-8"))
     credentials = service_account.Credentials.from_service_account_info(
         json.loads(secret), scopes=[SCOPE])
@@ -57,9 +58,23 @@ def main():
             print("No existing English or French description required a change.")
     finally:
         if not committed:
-            edits.delete(**params).execute()
+            try:
+                edits.delete(**params).execute()
+            except HttpError:
+                print("Could not discard the temporary Play edit.")
 
 
 if __name__ == "__main__":
-    main()
-
+    try:
+        main()
+    except HttpError as error:
+        payload = json.loads(error.content).get("error", {})
+        reasons = sorted({entry.get("reason", "unspecified") for entry in payload.get("errors", [])})
+        print(f"::error::Google Play API HTTP {error.resp.status}: {payload.get('status', 'unknown')}, {', '.join(reasons)}")
+        raise SystemExit(1)
+    except RuntimeError as error:
+        print(f"::error::{error}")
+        raise SystemExit(1)
+    except ValueError:
+        print("::error::Could not parse the Play service-account credential or listing configuration.")
+        raise SystemExit(1)
