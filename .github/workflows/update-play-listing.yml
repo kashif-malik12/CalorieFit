@@ -1,0 +1,31 @@
+name: Update CalorieFit Play listing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - marketing/play-listing.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: caloriefit-play-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install google-auth google-api-python-client
+      - name: Update descriptions for existing English and French listings
+        env:
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+        run: python scripts/update_play_listing.py
+
