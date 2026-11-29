@@ -86,15 +86,15 @@ A few months ago, I got tired of $80/year subscriptions, paywalled barcode scann
 • Accounts: None required (No email or login)
 
 🛡️ Privacy & Permissions:
-• 100% Local-First: All nutrition and fasting logs stay in your phone's SQLite DB.
+• Local-first: Nutrition and fasting logs stay on your device by default.
 • Telemetry: Zero third-party ad SDKs or trackers.
 • Health Connect: Uses official Android Health Connect locally to sync steps and workout calories.
 
 ✨ Key Features:
-• 🔒 100% Local-First & Private SQLite database
+• 🔒 Diary stored on your device by default
 • 🚫 Free barcode scanner & macro breakdown
 • 📸 AI Vision & Natural Language food estimator
-• ⏳ Intermittent Fasting Timer (14:10, 16:8, 18:6, 20:4) with ketosis stages
+• ⏳ Intermittent Fasting Timer (14:10, 16:8, 18:6, 20:4) with elapsed-time milestones
 • ⌚ Google Health Connect Sync for true Net Calories
 • 📱 Home Screen glanceable widgets
 • 📄 CSV / Clinical Doctor export
@@ -137,9 +137,9 @@ Hope this helps others on their CICO journey!""",
 Most people use one app for fasting (Zero or Fastic) and another for calories (MyFitnessPal), with both charging expensive yearly subscriptions.
 
 I combined both into CalorieFit:
-• ⏳ 14:10, 16:8, 18:6, 20:4 and circadian fasts with physiological ketosis stages.
+• ⏳ 14:10, 16:8, 18:6, 20:4 and circadian fasts with elapsed-time milestones.
 • 📊 Full daily macro & calorie diary with free barcode scanner.
-• 🔒 100% Local-First: Zero cloud servers, all logs stay private on your phone.
+• 🔒 Local-first: Your diary stays on your device by default.
 • 🚫 Zero ads, zero paywalls.
 
 Google Play: {PLAY_STORE_URL}
@@ -157,10 +157,10 @@ Would love your thoughts and suggestions!""",
 I built CalorieFit: a 100% free, offline-first calorie and intermittent fasting tracker for Android.
 
 Most popular diet trackers charge $80/year for basic barcode scanning and inject video ads. I wanted to build a clean, private alternative:
-• 🔒 100% Local-First: All logs stay in local SQLite on your phone. No accounts or logins required.
+• 🔒 Local-first: Your diary stays on your device by default. No account required.
 • 🚫 Zero Ads & Zero Paywalls: Free barcode scanner, free macro tracking.
 • 📸 AI Vision Food Scanner: On-device plate detection and natural language meal estimator.
-• ⏳ Fasting Companion: 14:10, 16:8, 18:6, 20:4 windows with ketosis stages.
+• ⏳ Fasting Companion: 14:10, 16:8, 18:6, 20:4 windows with elapsed-time milestones.
 • ⌚ Health Connect Sync: Automatically computes Net Calories.
 
 Google Play: {PLAY_STORE_URL}
@@ -222,10 +222,10 @@ I'd really appreciate feedback on UX, performance, and feature roadmapping!""",
 Check out CalorieFit: a 100% free, zero-ad, private offline tracker for Android.
 
 Key features:
-• 🔒 100% Local-First: All nutrition and fasting logs stay in your phone's SQLite DB. No account needed.
+• 🔒 Local-first: Nutrition and fasting logs stay on your device by default. No account needed.
 • 🚫 Zero Ads & Zero Paywalls: Free barcode scanner, free macro tracking.
 • 📸 AI Vision & Natural Language: Camera food scanning and fast text estimator.
-• ⏳ Intermittent Fasting Timer: 14:10, 16:8, 18:6, 20:4 windows with ketosis stages.
+• ⏳ Intermittent Fasting Timer: 14:10, 16:8, 18:6, 20:4 windows with elapsed-time milestones.
 • ⌚ Google Health Connect Sync: Automatically computes true Net Calories.
 
 Google Play: {PLAY_STORE_URL}

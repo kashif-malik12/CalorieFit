@@ -18,7 +18,7 @@
 
 ---
 
-## 🎬 Script 2: "The Only Diet App That Doesn't Sell Your Data" (Privacy Angle)
+## 🎬 Script 2: "Log a Meal in Airplane Mode" (Privacy Angle)
 
 - **Target Audience:** Privacy advocates, tech enthusiasts, Android power users.
 - **Estimated Duration:** 30 seconds
@@ -26,7 +26,7 @@
 | Timestamp | Visual Action | Voiceover / Text on Screen |
 | :--- | :--- | :--- |
 | **0:00 - 0:04** | Text on screen: *Did you know mainstream diet apps share your body weight & habit data with ad brokers?* | *"Did you know diet apps are some of the worst privacy offenders on your phone?"* |
-| **0:04 - 0:12** | Tap airplane mode ON on phone. Open **CalorieFit** and smoothly browse foods, charts, and fasts. | *"This new app called CalorieFit is 100% local-first. That means all your food logs, body weight, and fasts are saved only on your device SQLite."* |
+| **0:04 - 0:12** | Tap airplane mode ON on phone. Open **CalorieFit** and smoothly browse foods, charts, and fasts. | *"Open your diary, pick a saved food, and add your portion. Your diary stays on your device by default."* |
 | **0:12 - 0:20** | Show PIN lock screen and privacy toggle in settings. | *"No email required. No cloud database. It even has a built-in privacy PIN lock."* |
 | **0:20 - 0:30** | Show Google Health Connect step sync and macro charts. | *"Free on the Google Play Store with zero ads. Grab CalorieFit now."* |
 
@@ -40,6 +40,6 @@
 | Timestamp | Visual Action | Voiceover / Text on Screen |
 | :--- | :--- | :--- |
 | **0:00 - 0:04** | Show two apps side by side: Zero (fasting) and a calorie tracker. | *"Stop using two separate apps to track your fasting and your meals."* |
-| **0:04 - 0:14** | Open **CalorieFit**. Show the active fasting ring (16:8) with countdown and ketosis stages. | *"CalorieFit has an intermittent fasting countdown timer built right into your daily calorie diary."* |
+| **0:04 - 0:14** | Open **CalorieFit**. Show the active fasting ring (16:8) with countdown and elapsed-time milestones. | *"CalorieFit has an intermittent fasting countdown timer built right into your daily calorie diary."* |
 | **0:14 - 0:22** | Tap 1-Tap Quick Staples ("2 Eggs", "Coffee") to instantly log breakfast upon breaking fast. | *"When your fasting window ends, log your meals with 1 tap or use the AI food estimator."* |
 | **0:22 - 0:28** | Show the Android home screen widget updating in real time. | *"Everything in one place, zero ads, completely free. Link in bio!"* |

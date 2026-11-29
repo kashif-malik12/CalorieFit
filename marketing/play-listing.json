@@ -1,12 +1,12 @@
 {
   "en": {
-    "short": "Log meals, calories and macros with a local-first food diary.",
-    "base": "CalorieFit is a local-first food diary for quick daily nutrition logging. Log meals, track calories and macros, set daily targets, and review your history. Save your own foods and reusable meal templates, or use optional online food search when you need nutrition information.\n\nYour diary is saved on your device by default. Optional online features are described in the privacy policy.",
-    "since_18": "Keep track of fasting, scan packaged food barcodes, and export nutrition records. You can also enable Health Connect to sync supported activity and nutrition data."
+    "short": "Log meals, track macros and keep your food diary on your device.",
+    "base": "Log meals in CalorieFit and see your calories, protein, carbs, and fat against your daily targets. Save your own foods and reusable meal templates for meals you eat often, and review your diary over time.\n\nYour diary stays on your device by default. You can log saved foods offline. Optional online food search requires an internet connection. See the privacy policy for details on optional online features.",
+    "since_18": "Time your fasting windows and review your history. Look up packaged foods by barcode when online, export nutrition records, or enable Health Connect to sync supported activity and nutrition data."
   },
   "fr": {
-    "short": "Journal alimentaire local pour suivre repas, calories et macros.",
-    "base": "CalorieFit est un journal alimentaire local conçu pour saisir rapidement vos repas. Suivez vos calories et macronutriments, définissez vos objectifs et consultez votre historique. Enregistrez vos aliments et modèles de repas ou utilisez la recherche en ligne lorsque vous avez besoin d’informations nutritionnelles.\n\nVotre journal est enregistré sur votre appareil par défaut. La politique de confidentialité décrit les fonctions en ligne facultatives.",
-    "since_18": "Suivez vos périodes de jeûne, scannez les codes-barres des aliments emballés et exportez vos relevés. Vous pouvez également activer Health Connect pour synchroniser les données d’activité et de nutrition compatibles."
+    "short": "Suivez vos repas et vos macros avec un journal stocké sur votre appareil.",
+    "base": "Notez vos repas dans CalorieFit et comparez vos apports en calories, protéines, glucides et lipides à vos objectifs quotidiens. Enregistrez vos aliments et vos modèles de repas récurrents, puis consultez votre historique.\n\nPar défaut, votre journal reste sur votre appareil. Vous pouvez saisir vos aliments enregistrés hors connexion. La recherche d’aliments en ligne est facultative et nécessite une connexion. Consultez la politique de confidentialité pour en savoir plus sur les fonctions en ligne.",
+    "since_18": "Chronométrez vos périodes de jeûne et consultez votre historique. Recherchez des produits emballés par code-barres avec une connexion Internet, exportez vos relevés nutritionnels ou activez Health Connect pour synchroniser les données d’activité et de nutrition compatibles."
   }
 }
