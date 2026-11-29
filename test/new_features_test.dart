@@ -162,6 +162,16 @@ void main() {
   });
 
   group('AI Meal Nutrition Estimator Tests', () {
+    test('Leaves unmatched descriptions empty and recognizes common French foods', () async {
+      final estimator = AiNutritionEstimator.instance;
+      final unmatched = await estimator.estimateMeal('xyzzy quartz');
+      expect(unmatched.items, isEmpty);
+      expect(unmatched.totalCalories, 0);
+
+      final meal = await estimator.estimateMeal('2 œufs, riz et saumon');
+      expect(meal.items.map((item) => item.name), containsAll(['2 EGG', 'RICE', 'SALMON']));
+    });
+
     test('Estimates nutrition from natural language meal description', () async {
       final meal = await AiNutritionEstimator.instance.estimateMeal('2 eggs with 1 toast and avocado');
 

@@ -118,15 +118,15 @@ class _FastingScreenState extends State<FastingScreen> {
   String _fastingStageDescription(Duration d) {
     final hours = d.inMinutes / 60;
     if (hours < 4) {
-      return '🟢 Blood Sugar Normalizing (Digesting meal)';
+      return 'Fast started';
     } else if (hours < 8) {
-      return '🟡 Blood Sugar Drops (Insulin levels decrease)';
+      return '4 hours reached';
     } else if (hours < 12) {
-      return '🟠 Glycogen Depletion (Body shifts toward fat burning)';
+      return '8 hours reached';
     } else if (hours < 16) {
-      return '🔥 Active Ketosis (Fat burning stage unlocked)';
+      return '12 hours reached';
     } else {
-      return '✨ Autophagy & Cellular Repair Phase';
+      return '16 hours reached';
     }
   }
 

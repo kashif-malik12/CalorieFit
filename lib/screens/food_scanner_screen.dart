@@ -192,7 +192,10 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     final clean = query.trim();
     if (clean.isEmpty) return;
 
-    setState(() => _isAnalyzing = true);
+    setState(() {
+      _isAnalyzing = true;
+      _estimatedMeal = null;
+    });
     try {
       final meal = await AiNutritionEstimator.instance.estimateMeal(clean);
       if (!mounted) return;
@@ -217,7 +220,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       return;
     }
 
-    if (meal == null) return;
+    if (meal == null || meal.items.isEmpty || _isSaving) return;
 
     setState(() => _isSaving = true);
 
@@ -256,17 +259,22 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         isSystem: false,
       );
 
-      final foodId = await AppDb.instance.insertFood(food);
       final timeStr = DateFormat('HH:mm').format(DateTime.now());
+      final appDb = AppDb.instance;
+      final db = await appDb.db;
+      final photoPath = _capturedImage?.path;
+      final category = _selectedMeal;
 
-      await AppDb.instance.insertLog(
-        LogEntry(
+      await db.transaction((txn) async {
+        final foodId = await appDb.insertFood(food, executor: txn);
+        await appDb.insertLog(
+          LogEntry(
           date: widget.date,
           foodId: foodId,
           grams: totalGrams,
           unit: 'g',
           baseAmount: 100,
-          label: _selectedMeal,
+          label: category,
           time: timeStr,
           foodName: dishName,
           calories100: cal100,
@@ -274,10 +282,12 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           carbs100: c100,
           fat100: f100,
           fiber100: fiber100,
-          imagePath: _capturedImage?.path,
+          imagePath: photoPath,
           notes: 'Scanned via AI Vision Scanner',
-        ),
-      );
+          ),
+          executor: txn,
+        );
+      });
 
       widget.onLogged();
 
@@ -496,6 +506,8 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                         ),
                       ),
                     )
+                  else if (meal?.items.isEmpty == true)
+                    Text(meal!.advice)
                   else if (meal != null && (_isFoodDetected || _dishNameController.text.isNotEmpty)) ...[
                     _buildNutritionSummaryCard(theme, meal, mult),
                     const SizedBox(height: 16),
