@@ -1,27 +1,36 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../services/barcode_service.dart';
 import 'food_scanner_screen.dart';
 
 class BarcodeScannerScreen extends StatefulWidget {
-  final Function(BarcodeProduct product, double grams, String mealCategory) onAddProduct;
+  final Future<void> Function(
+    BarcodeProduct product,
+    double grams,
+    String mealCategory,
+  )
+  onAddProduct;
 
-  const BarcodeScannerScreen({
-    super.key,
-    required this.onAddProduct,
-  });
+  const BarcodeScannerScreen({super.key, required this.onAddProduct});
 
   @override
   State<BarcodeScannerScreen> createState() => _BarcodeScannerScreenState();
 }
 
-class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
+class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
+  final ImagePicker _picker = ImagePicker();
+  static const _barcode = MethodChannel('com.caloriefit.app/barcode');
   final TextEditingController _codeController = TextEditingController();
-  final TextEditingController _amountController = TextEditingController(text: '100');
+  final TextEditingController _amountController = TextEditingController(
+    text: '100',
+  );
 
-  bool _isTorchOn = false;
+  bool _capturing = false;
+  bool _adding = false;
+  int _lookupRevision = 0;
   bool _isLoading = false;
   String? _errorMessage;
   BarcodeProduct? _scannedProduct;
@@ -35,17 +44,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
   ];
 
   @override
-  void initState() {
-    super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-  }
-
-  @override
   void dispose() {
-    _animController.dispose();
     _codeController.dispose();
     _amountController.dispose();
     super.dispose();
@@ -53,7 +52,12 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
 
   Future<void> _performLookup(String code) async {
     final cleanCode = code.trim();
-    if (cleanCode.isEmpty) return;
+    if (_adding || !BarcodeService.isProductCode(cleanCode)) {
+      if (!_adding)
+        setState(() => _errorMessage = 'Enter a valid product barcode.');
+      return;
+    }
+    final revision = ++_lookupRevision;
 
     setState(() {
       _isLoading = true;
@@ -63,7 +67,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
 
     try {
       final product = await BarcodeService.instance.lookupBarcode(cleanCode);
-      if (!mounted) return;
+      if (!mounted || revision != _lookupRevision) return;
       if (product != null) {
         setState(() {
           _scannedProduct = product;
@@ -71,12 +75,13 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
         });
       } else {
         setState(() {
-          _errorMessage = 'No product found for barcode $cleanCode in OpenFoodFacts.';
+          _errorMessage =
+              'No product found for barcode $cleanCode in OpenFoodFacts.';
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || revision != _lookupRevision) return;
       setState(() {
         _errorMessage = 'Error looking up barcode: $e';
         _isLoading = false;
@@ -84,12 +89,62 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
     }
   }
 
-  void _confirmAdd() {
+  Future<void> _scanPhoto() async {
+    if (_capturing || _isLoading || _adding) return;
+    setState(() => _capturing = true);
+    try {
+      final photo = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1920,
+        maxHeight: 1920,
+      );
+      if (!mounted || photo == null) return;
+      final code = await _barcode.invokeMethod<String>('readPhoto', {
+        'path': photo.path,
+      });
+      if (!mounted) return;
+      if (code == null) {
+        setState(
+          () => _errorMessage =
+              'No single product barcode found. Try another photo or type the code.',
+        );
+        return;
+      }
+      _codeController.text = code;
+      await _performLookup(code);
+    } on PlatformException {
+      if (mounted)
+        setState(
+          () => _errorMessage =
+              'Camera scan unavailable. You can type the barcode.',
+        );
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  Future<void> _confirmAdd() async {
     final product = _scannedProduct;
-    if (product == null) return;
-    final grams = double.tryParse(_amountController.text) ?? 100.0;
-    widget.onAddProduct(product, grams, _selectedMeal);
-    Navigator.of(context).pop();
+    final grams = double.tryParse(
+      _amountController.text.trim().replaceAll(',', '.'),
+    );
+    if (product == null || _adding || _isLoading) return;
+    if (grams == null || !grams.isFinite || grams <= 0) {
+      setState(() => _errorMessage = 'Enter a valid amount in grams.');
+      return;
+    }
+    setState(() => _adding = true);
+    try {
+      await widget.onAddProduct(product, grams, _selectedMeal);
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _adding = false;
+          _errorMessage = 'Could not save the food. Try again.';
+        });
+      }
+    }
   }
 
   @override
@@ -102,31 +157,17 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.camera_alt, size: 18, color: Colors.teal),
-            label: const Text('Scan Plate', style: TextStyle(color: Colors.teal, fontWeight: FontWeight.bold)),
+            label: const Text(
+              'Scan Plate',
+              style: TextStyle(color: Colors.teal, fontWeight: FontWeight.bold),
+            ),
             onPressed: () {
               final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => FoodScannerScreen(
-                    date: todayStr,
-                    onLogged: () {},
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: Icon(_isTorchOn ? Icons.flash_on : Icons.flash_off),
-            tooltip: 'Flashlight Toggle',
-            onPressed: () {
-              setState(() {
-                _isTorchOn = !_isTorchOn;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(_isTorchOn ? 'Flashlight ON' : 'Flashlight OFF'),
-                  duration: const Duration(milliseconds: 700),
+                  builder: (_) =>
+                      FoodScannerScreen(date: todayStr, onLogged: () {}),
                 ),
               );
             },
@@ -136,60 +177,17 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // Viewfinder Area
-            Container(
-              height: 260,
-              width: double.infinity,
-              color: Colors.black,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Animated laser line
-                  AnimatedBuilder(
-                    animation: _animController,
-                    builder: (context, child) {
-                      return Positioned(
-                        top: 40 + (_animController.value * 160),
-                        child: Container(
-                          width: 240,
-                          height: 2,
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.redAccent.withAlpha(150),
-                                blurRadius: 8,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  // Reticle frame
-                  Container(
-                    width: 250,
-                    height: 170,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.white70, width: 2),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 12,
-                    child: Text(
-                      'Align barcode within frame to scan',
-                      style: TextStyle(
-                        color: Colors.white.withAlpha(200),
-                        fontSize: 12,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ],
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: FilledButton.icon(
+                  onPressed: _capturing || _isLoading || _adding
+                      ? null
+                      : _scanPhoto,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('Photograph barcode'),
+                ),
               ),
-            ),
 
             // Barcode Entry & Presets
             Padding(
@@ -202,6 +200,13 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                       Expanded(
                         child: TextField(
                           controller: _codeController,
+                          readOnly: _adding || _capturing,
+                          onChanged: (_) => setState(() {
+                            _lookupRevision++;
+                            _scannedProduct = null;
+                            _isLoading = false;
+                            _errorMessage = null;
+                          }),
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             labelText: 'Enter or scan barcode number',
@@ -210,11 +215,14 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                             suffixIcon: _isLoading
                                 ? const Padding(
                                     padding: EdgeInsets.all(12),
-                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   )
                                 : IconButton(
                                     icon: const Icon(Icons.search),
-                                    onPressed: () => _performLookup(_codeController.text),
+                                    onPressed: () =>
+                                        _performLookup(_codeController.text),
                                   ),
                             border: const OutlineInputBorder(),
                           ),
@@ -226,8 +234,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                   const SizedBox(height: 12),
 
                   Text(
-                    'Quick Test Samples:',
-                    style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
+                    'Example products',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Wrap(
@@ -260,7 +270,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(color: Colors.red, fontSize: 13),
+                              style: const TextStyle(
+                                color: Colors.red,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ],
@@ -273,7 +286,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                     const SizedBox(height: 16),
                     Card(
                       elevation: 3,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
                         child: Column(
@@ -282,26 +297,33 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                             Row(
                               children: [
                                 CircleAvatar(
-                                  backgroundColor: theme.colorScheme.primaryContainer,
-                                  child: Icon(Icons.check, color: theme.colorScheme.primary),
+                                  backgroundColor:
+                                      theme.colorScheme.primaryContainer,
+                                  child: Icon(
+                                    Icons.check,
+                                    color: theme.colorScheme.primary,
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         _scannedProduct!.name,
-                                        style: theme.textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                       ),
                                       if (_scannedProduct!.brand.isNotEmpty)
                                         Text(
                                           'Brand: ${_scannedProduct!.brand}',
-                                          style: theme.textTheme.bodySmall?.copyWith(
-                                            color: theme.hintColor,
-                                          ),
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme.hintColor,
+                                              ),
                                         ),
                                     ],
                                   ),
@@ -320,10 +342,26 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceAround,
                               children: [
-                                _nutrientStat('Calories', '${_scannedProduct!.calories100.round()} kcal', theme),
-                                _nutrientStat('Protein', '${_scannedProduct!.protein100.toStringAsFixed(1)}g', theme),
-                                _nutrientStat('Carbs', '${_scannedProduct!.carbs100.toStringAsFixed(1)}g', theme),
-                                _nutrientStat('Fat', '${_scannedProduct!.fat100.toStringAsFixed(1)}g', theme),
+                                _nutrientStat(
+                                  'Calories',
+                                  '${_scannedProduct!.calories100.round()} kcal',
+                                  theme,
+                                ),
+                                _nutrientStat(
+                                  'Protein',
+                                  '${_scannedProduct!.protein100.toStringAsFixed(1)}g',
+                                  theme,
+                                ),
+                                _nutrientStat(
+                                  'Carbs',
+                                  '${_scannedProduct!.carbs100.toStringAsFixed(1)}g',
+                                  theme,
+                                ),
+                                _nutrientStat(
+                                  'Fat',
+                                  '${_scannedProduct!.fat100.toStringAsFixed(1)}g',
+                                  theme,
+                                ),
                               ],
                             ),
                             const SizedBox(height: 16),
@@ -352,15 +390,34 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                                       isDense: true,
                                     ),
                                     items: const [
-                                      DropdownMenuItem(value: 'Breakfast', child: Text('Breakfast')),
-                                      DropdownMenuItem(value: 'Morning Snack', child: Text('M. Snack')),
-                                      DropdownMenuItem(value: 'Lunch', child: Text('Lunch')),
-                                      DropdownMenuItem(value: 'Afternoon Snack', child: Text('A. Snack')),
-                                      DropdownMenuItem(value: 'Dinner', child: Text('Dinner')),
-                                      DropdownMenuItem(value: 'Evening Snack', child: Text('E. Snack')),
+                                      DropdownMenuItem(
+                                        value: 'Breakfast',
+                                        child: Text('Breakfast'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Morning Snack',
+                                        child: Text('M. Snack'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Lunch',
+                                        child: Text('Lunch'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Afternoon Snack',
+                                        child: Text('A. Snack'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Dinner',
+                                        child: Text('Dinner'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Evening Snack',
+                                        child: Text('E. Snack'),
+                                      ),
                                     ],
                                     onChanged: (val) {
-                                      if (val != null) setState(() => _selectedMeal = val);
+                                      if (val != null)
+                                        setState(() => _selectedMeal = val);
                                     },
                                   ),
                                 ),
@@ -372,7 +429,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                               child: FilledButton.icon(
                                 icon: const Icon(Icons.add),
                                 label: const Text('Add to Food Diary'),
-                                onPressed: _confirmAdd,
+                                onPressed: _adding ? null : _confirmAdd,
                               ),
                             ),
                           ],
@@ -392,7 +449,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
   Widget _nutrientStat(String label, String value, ThemeData theme) {
     return Column(
       children: [
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+        ),
         const SizedBox(height: 2),
         Text(label, style: TextStyle(color: theme.hintColor, fontSize: 10)),
       ],

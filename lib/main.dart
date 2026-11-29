@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common/sqflite.dart' as common;
@@ -21,6 +22,7 @@ import 'services/theme_service.dart';
 import 'services/barcode_service.dart';
 import 'services/reminder_service.dart';
 import 'screens/analytics_screen.dart';
+import 'screens/weight_tracker_sheet.dart';
 import 'screens/report_screen.dart';
 import 'screens/reminders_dialog.dart';
 import 'screens/backup_sync_dialog.dart';
@@ -62,7 +64,7 @@ const String kBrandLogoAsset = 'assets/branding/caloriefit_logo.png';
 const Color kBrandPrimary = Color(0xFF0B3C49);
 const Color kBrandAccent = Color(0xFF3AC47D);
 const Color kBrandSurface = Color(0xFFF4FBF7);
-const String kPrivacyPolicyLastUpdated = '2026-04-02';
+const String kPrivacyPolicyLastUpdated = '2026-11-29';
 const String kPrivacyPolicyContactName = 'Tradister';
 const String kPrivacyPolicyContactEmail = 'admin@tradister.com';
 
@@ -543,7 +545,7 @@ class _HomeShellState extends State<HomeShell> {
                 title: const Text('Weight Tracker'),
                 onTap: () {
                   Navigator.pop(context);
-                  _showWeightTrackerDialog(context);
+                  showWeightTracker(context);
                 },
               ),
               ListTile(
@@ -2229,15 +2231,56 @@ class TodayPage extends StatefulWidget {
 
 class _TodayPageState extends State<TodayPage> {
   String _date = _fmtDate(DateTime.now());
+  late Future<WeightLog?> _latestWeight;
+  bool _showWeight = true;
+  bool _showWater = true;
 
   @override
   void initState() {
     super.initState();
+    _latestWeight = AppDb.instance.getLatestWeightLog();
+    _loadDashboardPreferences();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         AppUpdateService.instance.checkAndPrompt(context);
       }
     });
+  }
+
+  Future<void> _loadDashboardPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _showWeight = prefs.getBool('diary_show_weight') ?? true;
+      _showWater = prefs.getBool('diary_show_water') ?? true;
+    });
+  }
+
+  Future<void> _logWeightFromDiary() async {
+    await showWeightTracker(context);
+    if (mounted) setState(() => _latestWeight = AppDb.instance.getLatestWeightLog());
+  }
+
+  Future<void> _showRecentFoods() async {
+    final foods = await AppDb.instance.getRecentFoods();
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<Food>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('Recent foods')),
+          if (foods.isEmpty) const ListTile(
+            subtitle: Text('Foods will appear here after you log them.'),
+          ),
+          for (final food in foods)
+            ListTile(title: Text(food.name), onTap: () => Navigator.pop(context, food)),
+        ],
+      ),
+    );
+    if (!mounted || selected == null) return;
+    await _addLogEntryFromFoods(initialFood: selected);
   }
 
   String _fmtTime(TimeOfDay t) =>
@@ -2444,7 +2487,7 @@ class _TodayPageState extends State<TodayPage> {
             ListTile(
               leading: const Icon(Icons.favorite_outline, color: Colors.pink),
               title: const Text('Google Health Connect Sync'),
-              subtitle: const Text('Sync steps and active workout burn'),
+              subtitle: const Text('See connection availability and log activity manually'),
               onTap: () => Navigator.pop(ctx, 'health_connect'),
             ),
             ListTile(
@@ -2483,7 +2526,7 @@ class _TodayPageState extends State<TodayPage> {
         await _searchOnlineAndLog();
         break;
       case 'barcode':
-        await _openBarcodeScanner(context, () => setState(() {}));
+        await _openBarcodeScanner(context, () => setState(() {}), date: _date);
         break;
       case 'recipe':
         await Navigator.push(
@@ -2561,10 +2604,19 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
-  Future<void> _addLogEntryFromFoods({String defaultMeal = 'Breakfast'}) async {
-    Food? selected;
-    List<FoodServing> servings = [];
-    final amountCtrl = TextEditingController(text: '1');
+  Future<void> _addLogEntryFromFoods({
+    String defaultMeal = 'Breakfast',
+    Food? initialFood,
+  }) async {
+    Food? selected = initialFood;
+    final foodId = initialFood?.id;
+    List<FoodServing> servings = foodId == null
+        ? <FoodServing>[]
+        : await AppDb.instance.getFoodServings(foodId);
+    if (!mounted) return;
+    final amountCtrl = TextEditingController(text: initialFood == null
+        ? '1'
+        : NumberFormat('0.##', 'en').format(initialFood.baseAmount));
     final searchCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     String selectedLabel = defaultMeal;
@@ -3581,6 +3633,18 @@ class _TodayPageState extends State<TodayPage> {
             icon: const Icon(Icons.more_vert),
             onSelected: (val) async {
               switch (val) {
+                case 'dashboard_weight':
+                case 'dashboard_water':
+                  final prefs = await SharedPreferences.getInstance();
+                  if (!mounted) return;
+                  if (val == 'dashboard_weight') {
+                    setState(() => _showWeight = !_showWeight);
+                    await prefs.setBool('diary_show_weight', _showWeight);
+                  } else {
+                    setState(() => _showWater = !_showWater);
+                    await prefs.setBool('diary_show_water', _showWater);
+                  }
+                  break;
                 case 'copy_yesterday':
                   await _copyYesterdayMeals();
                   break;
@@ -3607,6 +3671,14 @@ class _TodayPageState extends State<TodayPage> {
               }
             },
             itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                value: 'dashboard_weight', checked: _showWeight,
+                child: const Text('Show weight on dashboard'),
+              ),
+              CheckedPopupMenuItem(
+                value: 'dashboard_water', checked: _showWater,
+                child: const Text('Show water on dashboard'),
+              ),
               const PopupMenuItem(
                 value: 'check_updates',
                 child: Row(
@@ -3803,68 +3875,56 @@ class _TodayPageState extends State<TodayPage> {
                   },
                 ),
                 const SizedBox(height: 14),
-                // Quick Camera Food Scan Action Bar
-                InkWell(
-                  onTap: () => _openFoodScanner(context),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.teal.shade700, Colors.teal.shade900],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _addLogEntryFromFoods(),
+                      icon: const Icon(Icons.search),
+                      label: Text('food_search_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openFoodScanner(context),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text('scan_meal_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openBarcodeScanner(context, () {
+                        if (mounted) setState(() {});
+                      }, date: _date),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: Text('scan_barcode_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _addFromTemplates,
+                      icon: const Icon(Icons.bookmark_border),
+                      label: Text('saved_meals_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _showRecentFoods,
+                      icon: const Icon(Icons.history),
+                      label: const Text('Recent foods'),
+                    ),
+                    if (_showWeight) OutlinedButton.icon(
+                      onPressed: _logWeightFromDiary,
+                      icon: const Icon(Icons.monitor_weight_outlined),
+                      label: FutureBuilder<WeightLog?>(
+                        future: _latestWeight,
+                        builder: (context, snapshot) {
+                          final weight = snapshot.data;
+                          return Text(weight == null ? 'log_weight'.tr()
+                              : "${'weight'.tr()} · ${NumberFormat('0.#').format(weight.weight)} ${weight.unit}");
+                        },
                       ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.teal.withOpacity(0.3),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.camera_alt, color: Colors.white, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Scan Food for Calories',
-                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                              ),
-                              Text(
-                                'Snap food photo with camera for AI calorie estimation',
-                                style: TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.tealAccent.shade400,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text('SCAN', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.black87)),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 14),
-                _buildWaterTrackerCard(context, _date, () => setState(() {})),
-                const SizedBox(height: 14),
+                if (_showWater) ...[
+                  _buildWaterTrackerCard(context, _date, () => setState(() {})),
+                  const SizedBox(height: 14),
+                ],
                 _buildQuickFavoritesBar(),
                 ModernMealSectionCard(
                   categoryName: 'Breakfast',
@@ -6297,6 +6357,30 @@ class _UpcomingFeaturePage extends StatelessWidget {
 class _PrivacyPolicyPage extends StatelessWidget {
   const _PrivacyPolicyPage();
 
+  Future<void> _deleteLocalData(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete CalorieFit data?'),
+        content: const Text('This permanently removes the diary, goals, settings, and app-owned photos from this device. Saved exports, remote backups, and photos in your gallery remain in their original locations.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete local data')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await const MethodChannel('com.caloriefit.app/privacy').invokeMethod<void>('clearLocalData');
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Could not clear data. In Android Settings, open CalorieFit → Storage → Clear storage.'),
+        ));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -6334,20 +6418,29 @@ class _PrivacyPolicyPage extends StatelessWidget {
           _PolicySection(
             title: 'Internet Access',
             body:
-                'Internet access is only used when you choose the optional USDA food search. Search terms are sent to the USDA FoodData Central API over the network to return food matches.',
+                'Online food search sends your search terms to USDA FoodData Central. Barcode lookup sends a product code to Open Food Facts. The app checks a public version file for updates. Meal photos are classified on your device.',
           ),
           const SizedBox(height: 12),
           _PolicySection(
             title: 'Accounts And Sharing',
             body:
-                'CalorieFit does not currently require an account. At this stage, the app does not upload your food logs or settings to a CalorieFit backend.',
+                'CalorieFit works without an account. If you choose remote backup, the app sends selected diary records to the HTTPS endpoint you enter. Health Connect sync is unavailable in this build.',
           ),
           const SizedBox(height: 12),
           _PolicySection(
             title: 'Retention And Deletion',
             body:
-                'You can delete local foods, templates, and log entries in the app. You can also change history retention settings or uninstall the app to remove locally stored data from the device.',
+                'You can delete individual records, change retention, or clear all Android app data below. Copies you export or send to a backup provider have their own deletion controls.',
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => _deleteLocalData(context),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Delete local data'),
+              ),
+            ),
           const SizedBox(height: 12),
           _PolicySection(
             title: 'Contact',
@@ -7399,14 +7492,17 @@ Widget _buildWaterTrackerCard(BuildContext context, String date, VoidCallback on
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     '${(pct * 100).toInt()}% • $glasses of $targetGlasses glasses',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
-                  Row(
+                  Wrap(
+                    spacing: 6,
                     children: [
                       IconButton.filledTonal(
                         icon: const Icon(Icons.remove, size: 16),
@@ -7418,7 +7514,6 @@ Widget _buildWaterTrackerCard(BuildContext context, String date, VoidCallback on
                                 onUpdated();
                               },
                       ),
-                      const SizedBox(width: 6),
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.add, size: 16),
                         label: const Text('+250 ml'),
@@ -7427,7 +7522,6 @@ Widget _buildWaterTrackerCard(BuildContext context, String date, VoidCallback on
                           onUpdated();
                         },
                       ),
-                      const SizedBox(width: 6),
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.local_drink, size: 16),
                         label: const Text('+500 ml'),
@@ -7537,234 +7631,6 @@ void _showWaterTrackerDialog(BuildContext context, VoidCallback onUpdated) {
       ),
     ),
   );
-}
-
-// ---------------- WEIGHT TRACKER ----------------
-
-void _showWeightTrackerDialog(BuildContext context) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (ctx) => const _WeightTrackerSheet(),
-  );
-}
-
-class _WeightTrackerSheet extends StatefulWidget {
-  const _WeightTrackerSheet();
-
-  @override
-  State<_WeightTrackerSheet> createState() => _WeightTrackerSheetState();
-}
-
-class _WeightTrackerSheetState extends State<_WeightTrackerSheet> {
-  final _weightCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  String _unit = 'kg';
-  final String _date = _fmtDate(DateTime.now());
-  List<WeightLog> _logs = [];
-  bool _isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadLogs();
-  }
-
-  Future<void> _loadLogs() async {
-    setState(() => _isLoading = true);
-    final logs = await AppDb.instance.getWeightLogs();
-    if (mounted) {
-      setState(() {
-        _logs = logs;
-        _isLoading = false;
-        if (logs.isNotEmpty && _weightCtrl.text.isEmpty) {
-          _unit = logs.first.unit;
-        }
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    WeightLog? latest = _logs.isNotEmpty ? _logs.first : null;
-    WeightLog? previous = _logs.length > 1 ? _logs[1] : null;
-    double? diff;
-    if (latest != null && previous != null) {
-      diff = latest.weight - previous.weight;
-    }
-
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.monitor_weight, color: Colors.purple, size: 28),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Weight Tracker',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (latest != null)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.purple.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Latest Weight', style: TextStyle(fontSize: 12, color: Colors.black54)),
-                        Text(
-                          '${latest.weight} ${latest.unit}',
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.purple),
-                        ),
-                        Text(latest.date, style: const TextStyle(fontSize: 11, color: Colors.black45)),
-                      ],
-                    ),
-                    if (diff != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: diff <= 0 ? Colors.green.withValues(alpha: 0.2) : Colors.orange.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(diff <= 0 ? Icons.arrow_downward : Icons.arrow_upward, size: 16, color: diff <= 0 ? Colors.green : Colors.orange),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${diff.abs().toStringAsFixed(1)} ${latest.unit}',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: diff <= 0 ? Colors.green[800] : Colors.orange[800]),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 16),
-            const Text('Log Today\'s Weight', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _weightCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Weight',
-                      border: const OutlineInputBorder(),
-                      suffixText: _unit,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: DropdownButtonFormField<String>(
-                    value: _unit,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10)),
-                    items: const [
-                      DropdownMenuItem(value: 'kg', child: Text('kg')),
-                      DropdownMenuItem(value: 'lbs', child: Text('lbs')),
-                    ],
-                    onChanged: (v) => setState(() => _unit = v ?? 'kg'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _notesCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Notes (e.g. morning, fasting)',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.note_alt_outlined),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Save Weight Entry'),
-              onPressed: () async {
-                final w = double.tryParse(_weightCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-                if (w <= 0) return;
-                await AppDb.instance.insertWeightLog(
-                  date: _date,
-                  weight: w,
-                  unit: _unit,
-                  notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-                );
-                _weightCtrl.clear();
-                _notesCtrl.clear();
-                await _loadLogs();
-              },
-            ),
-            const SizedBox(height: 16),
-            const Text('History', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 8),
-            if (_isLoading)
-              const Center(child: CircularProgressIndicator())
-            else if (_logs.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: Text('No weight logs yet. Log your first weight above!')),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _logs.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final item = _logs[i];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('${item.weight} ${item.unit}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('${item.date}${item.notes != null ? " • ${item.notes}" : ""}'),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        onPressed: () async {
-                          if (item.id != null) {
-                            await AppDb.instance.deleteWeightLog(item.id!);
-                            await _loadLogs();
-                          }
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ---------------- GOAL & TDEE WIZARD ----------------
@@ -8084,20 +7950,33 @@ Future<void> _showWeeklySummaryDialog(BuildContext context, String date) async {
 
 // ---------------- BARCODE SCANNER & LOOKUP ----------------
 
-Future<void> _openBarcodeScanner(BuildContext context, VoidCallback onUpdated) async {
+Future<void> _openBarcodeScanner(
+  BuildContext context, VoidCallback onUpdated, {String? date}
+) async {
   await Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => BarcodeScannerScreen(
         onAddProduct: (product, grams, mealCategory) async {
           final f = product.toFood();
-          final newId = await AppDb.instance.insertFood(f);
-          final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+          final appDb = AppDb.instance;
+          final db = await appDb.db;
+          final todayStr = date ?? DateFormat('yyyy-MM-dd').format(DateTime.now());
           final timeStr = DateFormat('HH:mm').format(DateTime.now());
-          await AppDb.instance.insertLog(
+          await db.transaction((txn) async {
+            final existing = await txn.query(
+              'foods', columns: ['id'],
+              where: 'is_system = 0 AND name = ? COLLATE NOCASE AND calories = ? AND protein = ? AND carbs = ? AND fat = ? AND fiber = ? AND sugar = ? AND sodium = ? AND unit = ? AND base_amount = ?',
+              whereArgs: [f.name, f.calories, f.protein, f.carbs, f.fat, f.fiber, f.sugar, f.sodium, 'g', 100],
+              limit: 1,
+            );
+            final foodId = existing.isEmpty
+                ? await appDb.insertFood(f, executor: txn)
+                : existing.single['id'] as int;
+            await appDb.insertLog(
             LogEntry(
               date: todayStr,
-              foodId: newId,
+              foodId: foodId,
               grams: grams,
               unit: 'g',
               baseAmount: 100,
@@ -8111,8 +7990,10 @@ Future<void> _openBarcodeScanner(BuildContext context, VoidCallback onUpdated) a
               fiber100: f.fiber,
               sugar100: f.sugar,
               sodium100: f.sodium,
-            ),
-          );
+              ),
+              executor: txn,
+            );
+          });
           onUpdated();
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(

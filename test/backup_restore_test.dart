@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:calorie_fit/data/db.dart';
 import 'package:calorie_fit/services/backup_sync_service.dart';
@@ -10,11 +11,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final backup = BackupSyncService.instance;
+  late Directory testDb;
 
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     common.databaseFactory = databaseFactoryFfi;
+    testDb = await Directory.systemTemp.createTemp('caloriefit-backup-');
+    await databaseFactoryFfi.setDatabasesPath(testDb.path);
   });
+  tearDownAll(() async => testDb.delete(recursive: true));
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await AppDb.instance.resetDb();

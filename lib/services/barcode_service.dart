@@ -62,9 +62,12 @@ class BarcodeService {
 
   Future<OpenFoodProduct?> lookupBarcode(String barcode) => fetchProduct(barcode);
 
+  static bool isProductCode(String code) =>
+      RegExp(r'^(?:[0-9]{8}|[0-9]{12,14})$').hasMatch(code.trim());
+
   static Future<OpenFoodProduct?> fetchProduct(String barcode) async {
     final cleanBarcode = barcode.trim();
-    if (cleanBarcode.isEmpty) return null;
+    if (!isProductCode(cleanBarcode)) return null;
 
     final url = Uri.parse(
       'https://world.openfoodfacts.org/api/v2/product/$cleanBarcode.json',

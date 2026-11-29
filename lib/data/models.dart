@@ -455,6 +455,13 @@ class WeightLog {
     required this.createdAt,
   });
 
+  double inUnit(String targetUnit) {
+    final sourceIsPounds = unit == 'lbs' || unit == 'lb';
+    final targetIsPounds = targetUnit == 'lbs' || targetUnit == 'lb';
+    if (sourceIsPounds == targetIsPounds) return weight;
+    return sourceIsPounds ? weight * 0.45359237 : weight / 0.45359237;
+  }
+
   Map<String, Object?> toMap() {
     return {
       if (id != null) 'id': id,

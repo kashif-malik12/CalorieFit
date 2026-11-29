@@ -12,6 +12,16 @@ class TargetSettings {
   static const _kCholesterol = 'targets_cholesterol';
   static const _kSaturatedFat = 'targets_saturated_fat';
   static const _kTransFat = 'targets_trans_fat';
+  static const _kWeightUnit = 'preferred_weight_unit';
+
+  static Future<String?> getWeightUnit() async {
+    final unit = (await SharedPreferences.getInstance()).getString(_kWeightUnit);
+    return unit == 'kg' || unit == 'lbs' ? unit : null;
+  }
+
+  static Future<void> setWeightUnit(String unit) async {
+    await (await SharedPreferences.getInstance()).setString(_kWeightUnit, unit);
+  }
 
   static Future<int> getCalories() async {
     final sp = await SharedPreferences.getInstance();

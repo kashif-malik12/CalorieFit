@@ -221,7 +221,7 @@ class HealthHubScreen extends StatelessWidget {
                   icon: Icons.favorite_outline,
                   iconColor: Colors.pink,
                   title: 'Health Connect',
-                  subtitle: 'Sync steps & workouts',
+                  subtitle: 'Connection status and manual logging',
                   onTap: () {
                     Navigator.push(
                       context,

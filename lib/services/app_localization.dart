@@ -51,6 +51,16 @@ class AppLocalization {
 
   static final Map<String, Map<String, String>> _strings = {
     'en': {
+      'log_weight': 'Log weight',
+      'weight_tracker': 'Weight tracker',
+      'weight': 'Weight',
+      'save_weight': 'Save weight',
+      'invalid_weight': 'Enter a valid weight greater than zero.',
+      'start_logging': 'Start logging',
+      'food_search_action': 'Search foods',
+      'scan_meal_action': 'Scan meal',
+      'scan_barcode_action': 'Scan barcode',
+      'saved_meals_action': 'Saved meals',
       'app_title': 'CalorieFit',
       'daily_diary': 'Daily Diary',
       'fasting_tracker': 'Fasting Tracker',
@@ -115,6 +125,16 @@ class AppLocalization {
       'delete': 'Eliminar',
     },
     'fr': {
+      'log_weight': 'Noter mon poids',
+      'weight_tracker': 'Suivi du poids',
+      'weight': 'Poids',
+      'save_weight': 'Enregistrer le poids',
+      'invalid_weight': 'Saisissez un poids valide supérieur à zéro.',
+      'start_logging': 'Commencer le suivi',
+      'food_search_action': 'Chercher un aliment',
+      'scan_meal_action': 'Scanner un repas',
+      'scan_barcode_action': 'Scanner un code-barres',
+      'saved_meals_action': 'Repas enregistrés',
       'app_title': 'CalorieFit',
       'daily_diary': 'Journal Quotidien',
       'fasting_tracker': 'Suivi du Jeûne',

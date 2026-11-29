@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/db.dart';
+import '../services/app_localization.dart';
 import '../widgets/interactive_charts.dart';
 import 'report_screen.dart';
+import 'weight_tracker_sheet.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -57,14 +59,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
       // 2. Weight logs (last 30)
       final weights = await AppDb.instance.getWeightLogs(limit: 30);
-      final points = weights.reversed.map((w) {
-        return WeightPoint(date: w.date, weight: w.weight);
-      }).toList();
-
-      String unit = 'kg';
-      if (weights.isNotEmpty) {
-        unit = weights.first.unit;
-      }
+      final unit = weights.isEmpty ? 'kg' : weights.first.unit;
+      final points = weights.reversed
+          .map((w) => WeightPoint(date: w.date, weight: w.inUnit(unit)))
+          .toList();
 
       if (!mounted) return;
       setState(() {
@@ -94,6 +92,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       appBar: AppBar(
         title: const Text('Analytics & Visual Charts'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.monitor_weight_outlined),
+            tooltip: 'log_weight'.tr(),
+            onPressed: _logWeight,
+          ),
           IconButton(
             icon: const Icon(Icons.description_outlined),
             tooltip: 'View Full Report',
@@ -201,6 +204,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                               points: _weightPoints,
                               unit: _weightUnit,
                             ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _logWeight,
+                              icon: const Icon(Icons.add),
+                              label: Text('log_weight'.tr()),
+                            ),
                           ],
                         ),
                       ),
@@ -216,7 +225,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       tileColor: theme.colorScheme.primaryContainer.withAlpha(40),
                       leading: Icon(Icons.assignment, color: theme.colorScheme.primary),
                       title: const Text('Detailed Health & Nutrition Report'),
-                      subtitle: const Text('View coach insights, adherence rates, and copy report'),
+                      subtitle: const Text('View diary trends and share a summary'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         Navigator.of(context).push(
@@ -230,5 +239,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ),
             ),
     );
+  }
+
+  Future<void> _logWeight() async {
+    await showWeightTracker(context);
+    if (mounted) await _loadAnalytics();
   }
 }

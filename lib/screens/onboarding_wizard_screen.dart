@@ -1,9 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../data/db.dart';
 import '../data/models.dart';
 import '../settings/target_settings.dart';
+import '../services/app_localization.dart';
 
 class TdeeCalculationResult {
   final double bmr;
@@ -37,7 +39,7 @@ class TdeeCalculationResult {
 
     double targetCalories = tdee;
     if (goal == 'lose') {
-      targetCalories = tdee - 500;
+      targetCalories = math.max(bmr, tdee - math.min(500.0, tdee * 0.20));
     } else if (goal == 'gain') {
       targetCalories = tdee + 300;
     }
@@ -45,14 +47,17 @@ class TdeeCalculationResult {
     if (targetCalories < 1200) targetCalories = 1200;
 
     // Macro Split: Protein ~2g per kg, Fat ~25% total kcal, Carbs remainder
-    final proteinGrams = (weightKg * 2.0).clamp(60.0, 250.0);
+    final proteinGrams = math.min(weightKg * 2.0, targetCalories * 0.35 / 4);
     final proteinKcal = proteinGrams * 4.0;
 
     final fatKcal = targetCalories * 0.25;
-    final fatGrams = (fatKcal / 9.0).clamp(30.0, 150.0);
+    final fatGrams = fatKcal / 9.0;
 
-    final carbsKcal = (targetCalories - proteinKcal - fatKcal).clamp(0.0, targetCalories);
-    final carbsGrams = (carbsKcal / 4.0).clamp(50.0, 500.0);
+    final carbsKcal = (targetCalories - proteinKcal - fatKcal).clamp(
+      0.0,
+      targetCalories,
+    );
+    final carbsGrams = carbsKcal / 4.0;
 
     return TdeeCalculationResult(
       bmr: double.parse(bmr.toStringAsFixed(0)),
@@ -89,15 +94,17 @@ class OnboardingWizardScreen extends StatefulWidget {
 class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   final PageController _pageController = PageController();
   int _currentStep = 0;
+  String? _weightUnit;
+  bool _finishing = false;
 
   // Step 1: Goal
-  String _selectedGoal = 'lose'; // 'lose', 'maintain', 'gain'
+  String _selectedGoal = 'maintain';
 
   // Step 2: Biometrics
-  bool _isMale = true;
-  final TextEditingController _ageCtrl = TextEditingController(text: '28');
-  final TextEditingController _heightCtrl = TextEditingController(text: '175');
-  final TextEditingController _weightCtrl = TextEditingController(text: '75');
+  bool? _isMale;
+  final TextEditingController _ageCtrl = TextEditingController();
+  final TextEditingController _heightCtrl = TextEditingController();
+  final TextEditingController _weightCtrl = TextEditingController();
 
   // Step 3: Activity Level
   double _activityMultiplier = 1.375; // Light activity
@@ -114,41 +121,78 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     super.dispose();
   }
 
-  void _computePlan() {
-    final age = int.tryParse(_ageCtrl.text) ?? 25;
-    final height = double.tryParse(_heightCtrl.text) ?? 170.0;
-    final weight = double.tryParse(_weightCtrl.text) ?? 70.0;
+  bool _computePlan() {
+    final age = int.tryParse(_ageCtrl.text.trim());
+    final height = double.tryParse(
+      _heightCtrl.text.trim().replaceAll(',', '.'),
+    );
+    final weight = double.tryParse(
+      _weightCtrl.text.trim().replaceAll(',', '.'),
+    );
+    final kg = weight == null
+        ? null
+        : weight * (_weightUnit == 'lbs' ? 0.45359237 : 1);
+    final isMale = _isMale;
+    if (age == null ||
+        age < 19 ||
+        age > 78 ||
+        height == null ||
+        !height.isFinite ||
+        height < 100 ||
+        height > 250 ||
+        kg == null ||
+        !kg.isFinite ||
+        kg < 30 ||
+        kg > 350 ||
+        isMale == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter valid details for the adult estimate, or start logging without a plan.',
+          ),
+        ),
+      );
+      return false;
+    }
 
     final res = TdeeCalculationResult.calculate(
-      isMale: _isMale,
+      isMale: isMale,
       age: age,
       heightCm: height,
-      weightKg: weight,
+      weightKg: kg,
       activityMultiplier: _activityMultiplier,
       goal: _selectedGoal,
     );
 
     setState(() => _result = res);
+    return true;
   }
 
   void _nextPage() {
-    if (_currentStep == 2) {
-      _computePlan();
+    if ((_currentStep == 1 || _currentStep == 2) && !_computePlan()) {
+      return;
     }
     if (_currentStep < 3) {
-      _pageController.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
     }
   }
 
-  Future<void> _saveAndFinish() async {
-    if (_result != null) {
+  Future<void> _finish({bool applyEstimate = false}) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    final unit = _weightUnit;
+    if (unit != null) await TargetSettings.setWeightUnit(unit);
+    if (applyEstimate && _result != null) {
       await TargetSettings.setCalories(_result!.targetCalories.round());
       await TargetSettings.setProtein(_result!.proteinGrams.round());
       await TargetSettings.setCarbs(_result!.carbsGrams.round());
       await TargetSettings.setFat(_result!.fatGrams.round());
     }
     await OnboardingWizardScreen.markCompleted();
-    widget.onFinished();
+    if (mounted) widget.onFinished();
   }
 
   @override
@@ -160,11 +204,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         title: const Text('CalorieFit Setup Wizard'),
         actions: [
           TextButton(
-            onPressed: () async {
-              await OnboardingWizardScreen.markCompleted();
-              widget.onFinished();
-            },
-            child: const Text('Skip'),
+            onPressed: _finishing ? null : () => _finish(),
+            child: Text('start_logging'.tr()),
           ),
         ],
       ),
@@ -203,8 +244,14 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                 else
                   const SizedBox.shrink(),
                 FilledButton(
-                  onPressed: _currentStep == 3 ? _saveAndFinish : _nextPage,
-                  child: Text(_currentStep == 3 ? 'Apply & Get Started' : 'Continue'),
+                  onPressed: _finishing
+                      ? null
+                      : (_currentStep == 3
+                            ? () => _finish(applyEstimate: true)
+                            : _nextPage),
+                  child: Text(
+                    _currentStep == 3 ? 'Apply & Get Started' : 'Continue',
+                  ),
                 ),
               ],
             ),
@@ -219,27 +266,51 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 10),
-        Text('What is your primary fitness goal?', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'Your nutrition. Your data. Your control.',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 8),
-        Text('We will personalize your daily calorie and macronutrient targets based on your choice.', style: TextStyle(color: Colors.grey.shade600)),
+        Text(
+          'Your diary stays on this device by default. A personal target estimate is optional. Online lookup sends your search terms or barcode to the food provider.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          initialValue: _weightUnit,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Weight units',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'kg', child: Text('Kilograms (kg)')),
+            DropdownMenuItem(value: 'lbs', child: Text('Pounds (lb)')),
+          ],
+          onChanged: _finishing
+              ? null
+              : (value) => setState(() => _weightUnit = value),
+        ),
         const SizedBox(height: 24),
         _GoalCard(
-          title: '🔥 Fat Loss & Toning',
-          subtitle: 'Create a healthy 500 kcal deficit to lose body fat gradually and sustainably.',
+          title: 'Weight loss',
+          subtitle: 'Estimate a lower daily energy target.',
           selected: _selectedGoal == 'lose',
           onTap: () => setState(() => _selectedGoal = 'lose'),
         ),
         const SizedBox(height: 14),
         _GoalCard(
-          title: '⚖️ Weight Maintenance & Health',
-          subtitle: 'Eat at your exact maintenance energy level to optimize vitality and performance.',
+          title: 'Weight maintenance',
+          subtitle: 'Estimate daily energy needs for maintenance.',
           selected: _selectedGoal == 'maintain',
           onTap: () => setState(() => _selectedGoal = 'maintain'),
         ),
         const SizedBox(height: 14),
         _GoalCard(
-          title: '💪 Lean Muscle Gain & Strength',
-          subtitle: 'A lean 300 kcal surplus combined with high protein for muscle hypertrophy.',
+          title: 'Weight gain',
+          subtitle: 'Estimate a higher daily energy target.',
           selected: _selectedGoal == 'gain',
           onTap: () => setState(() => _selectedGoal = 'gain'),
         ),
@@ -252,16 +323,24 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 10),
-        Text('Tell us about yourself', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'Tell us about yourself',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 8),
-        Text('Used exclusively on your device for accurate Basal Metabolic Rate (BMR) math.', style: TextStyle(color: Colors.grey.shade600)),
+        Text(
+          'These details are used on this device for a general estimate for adults aged 19–78. You can skip it and start logging.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
         const SizedBox(height: 24),
         Row(
           children: [
             Expanded(
               child: ChoiceChip(
                 label: const Center(child: Text('Male 👨')),
-                selected: _isMale,
+                selected: _isMale == true,
                 onSelected: (s) => setState(() => _isMale = true),
               ),
             ),
@@ -269,7 +348,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             Expanded(
               child: ChoiceChip(
                 label: const Center(child: Text('Female 👩')),
-                selected: !_isMale,
+                selected: _isMale == false,
                 onSelected: (s) => setState(() => _isMale = false),
               ),
             ),
@@ -300,7 +379,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           controller: _weightCtrl,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'Current Weight (kg)',
+            labelText: "Current weight (${_weightUnit == 'lbs' ? 'lb' : 'kg'})",
             prefixIcon: const Icon(Icons.monitor_weight_outlined),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
@@ -311,20 +390,48 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
 
   Widget _buildActivityStep(ThemeData theme) {
     final activities = [
-      {'title': 'Sedentary', 'desc': 'Desk job, minimal daily movement', 'val': 1.2},
-      {'title': 'Lightly Active', 'desc': 'Light walking or exercise 1-3 days/week', 'val': 1.375},
-      {'title': 'Moderately Active', 'desc': 'Moderate workouts or sports 3-5 days/week', 'val': 1.55},
-      {'title': 'Very Active', 'desc': 'Heavy training or physical labor 6-7 days/week', 'val': 1.725},
-      {'title': 'Athlete / Heavy Labor', 'desc': 'Intense training twice daily or athletic sport', 'val': 1.9},
+      {
+        'title': 'Sedentary',
+        'desc': 'Desk job, minimal daily movement',
+        'val': 1.2,
+      },
+      {
+        'title': 'Lightly Active',
+        'desc': 'Light walking or exercise 1-3 days/week',
+        'val': 1.375,
+      },
+      {
+        'title': 'Moderately Active',
+        'desc': 'Moderate workouts or sports 3-5 days/week',
+        'val': 1.55,
+      },
+      {
+        'title': 'Very Active',
+        'desc': 'Heavy training or physical labor 6-7 days/week',
+        'val': 1.725,
+      },
+      {
+        'title': 'Athlete / Heavy Labor',
+        'desc': 'Intense training twice daily or athletic sport',
+        'val': 1.9,
+      },
     ];
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 10),
-        Text('How active are you daily?', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'How active are you daily?',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 8),
-        Text('Your activity level multiplies your resting metabolic rate.', style: TextStyle(color: Colors.grey.shade600)),
+        Text(
+          'Your activity level multiplies your resting metabolic rate.',
+          style: TextStyle(color: Colors.grey.shade600),
+        ),
         const SizedBox(height: 20),
         ...activities.map((a) {
           final isSel = _activityMultiplier == a['val'];
@@ -332,21 +439,28 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() => _activityMultiplier = a['val'] as double),
+              onTap: () =>
+                  setState(() => _activityMultiplier = a['val'] as double),
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: isSel ? theme.colorScheme.primary : Colors.grey.shade300,
+                    color: isSel
+                        ? theme.colorScheme.primary
+                        : Colors.grey.shade300,
                     width: isSel ? 2 : 1,
                   ),
-                  color: isSel ? theme.colorScheme.primaryContainer.withOpacity(0.3) : null,
+                  color: isSel
+                      ? theme.colorScheme.primaryContainer.withOpacity(0.3)
+                      : null,
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      isSel ? Icons.radio_button_checked : Icons.radio_button_off,
+                      isSel
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
                       color: isSel ? theme.colorScheme.primary : Colors.grey,
                     ),
                     const SizedBox(width: 14),
@@ -354,9 +468,21 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(a['title'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text(
+                            a['title'] as String,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
                           const SizedBox(height: 2),
-                          Text(a['desc'] as String, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                          Text(
+                            a['desc'] as String,
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 13,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -378,9 +504,17 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 10),
-        Text('Your Personalized Nutrition Plan 🎉', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'Your Personalized Nutrition Plan 🎉',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 8),
-        Text('Calculated via the scientifically validated Mifflin-St Jeor formula.', style: TextStyle(color: Colors.grey.shade600)),
+        Text(
+          'Approximate adult targets based on the Mifflin–St Jeor equation. These are general estimates, not medical advice. You can edit targets later in the diary.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
         const SizedBox(height: 20),
 
         Card(
@@ -394,29 +528,61 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                const Text('Daily Calorie Budget', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                const Text(
+                  'Daily Calorie Budget',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
                 const SizedBox(height: 6),
                 Text(
                   '${res.targetCalories.round()} kcal',
-                  style: theme.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
                 const SizedBox(height: 8),
-                Text('BMR: ${res.bmr.round()} kcal | TDEE: ${res.tdee.round()} kcal', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                Text(
+                  'BMR: ${res.bmr.round()} kcal | TDEE: ${res.tdee.round()} kcal',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
               ],
             ),
           ),
         ),
         const SizedBox(height: 20),
-        Text('Recommended Macro Distribution', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'Recommended Macro Distribution',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 12),
 
         Row(
           children: [
-            Expanded(child: _MacroPill(title: 'Protein', grams: '${res.proteinGrams.round()}g', color: Colors.blue)),
+            Expanded(
+              child: _MacroPill(
+                title: 'Protein',
+                grams: '${res.proteinGrams.round()}g',
+                color: Colors.blue,
+              ),
+            ),
             const SizedBox(width: 8),
-            Expanded(child: _MacroPill(title: 'Carbs', grams: '${res.carbsGrams.round()}g', color: Colors.amber.shade800)),
+            Expanded(
+              child: _MacroPill(
+                title: 'Carbs',
+                grams: '${res.carbsGrams.round()}g',
+                color: Colors.amber.shade800,
+              ),
+            ),
             const SizedBox(width: 8),
-            Expanded(child: _MacroPill(title: 'Fat', grams: '${res.fatGrams.round()}g', color: Colors.purple)),
+            Expanded(
+              child: _MacroPill(
+                title: 'Fat',
+                grams: '${res.fatGrams.round()}g',
+                color: Colors.purple,
+              ),
+            ),
           ],
         ),
       ],
@@ -451,14 +617,22 @@ class _GoalCard extends StatelessWidget {
             color: selected ? theme.colorScheme.primary : Colors.grey.shade300,
             width: selected ? 2 : 1,
           ),
-          color: selected ? theme.colorScheme.primaryContainer.withOpacity(0.3) : null,
+          color: selected
+              ? theme.colorScheme.primaryContainer.withOpacity(0.3)
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
             const SizedBox(height: 4),
-            Text(subtitle, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+            Text(
+              subtitle,
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+            ),
           ],
         ),
       ),
@@ -471,7 +645,11 @@ class _MacroPill extends StatelessWidget {
   final String grams;
   final Color color;
 
-  const _MacroPill({required this.title, required this.grams, required this.color});
+  const _MacroPill({
+    required this.title,
+    required this.grams,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -484,9 +662,19 @@ class _MacroPill extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(grams, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: color)),
+          Text(
+            grams,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: color,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(title, style: const TextStyle(fontSize: 12, color: Colors.black87)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
         ],
       ),
     );

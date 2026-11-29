@@ -80,7 +80,8 @@ class BackupSyncService {
         'templates': await txn.query('meal_templates', where: 'is_system = 0'),
         'template_items': await txn.query(
           'meal_template_items',
-          where: 'template_id IN (SELECT id FROM meal_templates WHERE is_system = 0)',
+          where:
+              'template_id IN (SELECT id FROM meal_templates WHERE is_system = 0)',
         ),
         'food_servings': await txn.query(
           'food_servings',
@@ -251,28 +252,37 @@ class BackupSyncService {
     required String endpointUrl,
     required String apiKey,
   }) async {
-    final cleanUrl = endpointUrl.trim();
-    if (cleanUrl.isEmpty) {
-      throw Exception('Endpoint URL cannot be empty');
+    final uri = Uri.tryParse(endpointUrl.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      throw const FormatException(
+        'Enter an HTTPS backup endpoint without credentials in the URL.',
+      );
+    }
+    final backupPayload = await createFullBackupJson();
+    final request = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll({
+        'Content-Type': 'application/json',
+        if (apiKey.trim().isNotEmpty) 'apikey': apiKey.trim(),
+        if (apiKey.trim().isNotEmpty)
+          'Authorization': 'Bearer ${apiKey.trim()}',
+      })
+      ..body = backupPayload;
+    final client = http.Client();
+    final int statusCode;
+    try {
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 15));
+      statusCode = response.statusCode;
+    } finally {
+      client.close();
     }
 
-    final backupPayload = await createFullBackupJson();
-    final uri = Uri.parse(cleanUrl);
-
-    final response = await http
-        .post(
-          uri,
-          headers: {
-            'Content-Type': 'application/json',
-            if (apiKey.trim().isNotEmpty) 'apikey': apiKey.trim(),
-            if (apiKey.trim().isNotEmpty)
-              'Authorization': 'Bearer ${apiKey.trim()}',
-          },
-          body: backupPayload,
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
+    if (statusCode >= 200 && statusCode < 300) {
       final nowStr = DateTime.now().toIso8601String();
       final cfg = await loadConfig();
       await saveConfig(
@@ -285,9 +295,7 @@ class BackupSyncService {
       );
       return true;
     } else {
-      throw Exception(
-        'Server responded with HTTP ${response.statusCode}: ${response.body}',
-      );
+      throw Exception('Backup endpoint returned HTTP $statusCode.');
     }
   }
 }

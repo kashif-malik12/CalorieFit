@@ -18,6 +18,18 @@ class AiMealItem {
     required this.carbs,
     required this.fat,
   });
+
+  AiMealItem withGrams(double grams) {
+    final scale = grams / estimatedGrams;
+    return AiMealItem(
+      name: name,
+      estimatedGrams: grams,
+      calories: calories * scale,
+      protein: protein * scale,
+      carbs: carbs * scale,
+      fat: fat * scale,
+    );
+  }
 }
 
 class AiEstimatedMeal {
@@ -42,6 +54,23 @@ class AiEstimatedMeal {
     this.confidence = 'High',
     this.advice = '',
   });
+
+  factory AiEstimatedMeal.fromItems(String query, List<AiMealItem> items) {
+    final carbs = items.fold(0.0, (sum, item) => sum + item.carbs);
+    return AiEstimatedMeal(
+      query: query,
+      totalCalories: items.fold(0.0, (sum, item) => sum + item.calories),
+      totalProtein: items.fold(0.0, (sum, item) => sum + item.protein),
+      totalCarbs: carbs,
+      totalFat: items.fold(0.0, (sum, item) => sum + item.fat),
+      totalFiber: (carbs * 0.1).clamp(0.0, 15.0),
+      items: List.unmodifiable(items),
+      confidence: items.isEmpty ? 'No match' : 'Estimated',
+      advice: items.isEmpty
+          ? 'No ingredients matched. Search for a food or enter nutrition manually.'
+          : 'Only matched ingredients are counted. Add any oil, butter, sauce, or dressing you used.',
+    );
+  }
 }
 
 class AiNutritionEstimator {
@@ -167,27 +196,11 @@ class AiNutritionEstimator {
     'chocolate': {'cal_per_unit': 150, 'p': 2.0, 'c': 17.0, 'f': 9.0, 'wt': 30},
   };
 
-  /// Parses natural language input into structured nutritional breakdown
-  Future<AiEstimatedMeal> estimateMeal(
-    String prompt, {
-    String? geminiApiKey,
-  }) async {
-    final clean = prompt.trim().toLowerCase();
-    if (clean.isEmpty) {
-      throw Exception('Meal description cannot be empty');
-    }
-
-    // If a remote Gemini API key is provided and available, we can optionally use it
-    if (geminiApiKey != null && geminiApiKey.trim().isNotEmpty) {
-      try {
-        final res = await _callGeminiApi(prompt, geminiApiKey.trim());
-        if (res != null) return res;
-      } catch (_) {
-        // Fallback to local heuristic parser
-      }
-    }
-
-    return _estimateHeuristic(prompt);
+  /// Estimates nutrition locally from an ingredient description.
+  Future<AiEstimatedMeal> estimateMeal(String prompt) async {
+    final description = prompt.trim();
+    if (description.isEmpty) throw ArgumentError('Meal description is empty.');
+    return _estimateHeuristic(description);
   }
 
   AiEstimatedMeal _estimateHeuristic(String prompt) {
@@ -220,153 +233,49 @@ class AiNutritionEstimator {
       );
     }
     final items = <AiMealItem>[];
-
-    double sumCal = 0;
-    double sumP = 0;
-    double sumC = 0;
-    double sumF = 0;
-
-    // Check numbers preceding food keywords
-    final regex = RegExp(r'(\d+(?:\.\d+)?)\s*(?:x\s*)?([a-z\s]+)');
-    final matches = regex.allMatches(clean);
-
-    final detectedKeys = <String>{};
-
-    for (final match in matches) {
-      final qty = double.tryParse(match.group(1) ?? '1') ?? 1.0;
-      final textAfter = match.group(2) ?? '';
-
-      for (final entry in _ingredientBank.entries) {
-        if (textAfter.contains(entry.key) &&
-            !detectedKeys.contains(entry.key)) {
-          detectedKeys.add(entry.key);
-          final data = entry.value;
-          final cal = data['cal_per_unit']! * qty;
-          final p = data['p']! * qty;
-          final c = data['c']! * qty;
-          final f = data['f']! * qty;
-          final wt = data['wt']! * qty;
-
-          items.add(
-            AiMealItem(
-              name:
-                  '${qty.round() > 1 ? "${qty.toStringAsFixed(0)} " : ""}${entry.key.toUpperCase()}',
-              estimatedGrams: wt,
-              calories: cal,
-              protein: p,
-              carbs: c,
-              fat: f,
-            ),
-          );
-
-          sumCal += cal;
-          sumP += p;
-          sumC += c;
-          sumF += f;
-          break;
-        }
-      }
-    }
-
-    // Check remaining words without explicit leading numbers
-    for (final entry in _ingredientBank.entries) {
-      if (clean.contains(entry.key) && !detectedKeys.contains(entry.key)) {
-        detectedKeys.add(entry.key);
-        final data = entry.value;
-        final cal = data['cal_per_unit']!;
-        final p = data['p']!;
-        final c = data['c']!;
-        final f = data['f']!;
-        final wt = data['wt']!;
-
-        items.add(
-          AiMealItem(
-            name: entry.key.toUpperCase(),
-            estimatedGrams: wt,
-            calories: cal,
-            protein: p,
-            carbs: c,
-            fat: f,
-          ),
-        );
-
-        sumCal += cal;
-        sumP += p;
-        sumC += c;
-        sumF += f;
-      }
-    }
-
-    return AiEstimatedMeal(
-      query: prompt,
-      totalCalories: sumCal,
-      totalProtein: sumP,
-      totalCarbs: sumC,
-      totalFat: sumF,
-      totalFiber: (sumC * 0.1).clamp(0.0, 15.0),
-      items: items,
-      confidence: items.isEmpty ? 'No match' : 'Estimated',
-      advice: items.isEmpty
-          ? 'No ingredients matched. Search for a food or enter nutrition manually.'
-          : 'Review the matched ingredients and portions before logging.',
+    final names = _ingredientBank.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final alternatives = names.map(RegExp.escape).join('|');
+    final food = RegExp(r'\b(' + alternatives + r')(?:es|s)?\b');
+    final quantity = RegExp(
+      r'(?:^|[^\w.])(\d+(?:[.,]\d+)?)\s*'
+      r'(kilograms?|kg|grams?|g|ounces?|oz|tbsp|tablespoons?|tsp|teaspoons?)?'
+      r'(?:\s*[a-z]+\s+){0,3}\s*$',
     );
-  }
-
-  Future<AiEstimatedMeal?> _callGeminiApi(String prompt, String apiKey) async {
-    final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey',
-    );
-
-    final systemInstruction =
-        'Estimate the total nutrition of this meal. Return JSON only with keys: total_calories, total_protein, total_carbs, total_fat, total_fiber, and items (list of {name, grams, calories, protein, carbs, fat}).';
-
-    final body = jsonEncode({
-      'contents': [
-        {
-          'parts': [
-            {'text': '$systemInstruction\nMeal: $prompt'},
-          ],
-        },
-      ],
-      'generationConfig': {'response_mime_type': 'application/json'},
-    });
-
-    final resp = await http
-        .post(url, headers: {'Content-Type': 'application/json'}, body: body)
-        .timeout(const Duration(seconds: 8));
-
-    if (resp.statusCode == 200) {
-      final jsonResp = jsonDecode(resp.body);
-      final candidateText =
-          jsonResp['candidates']?[0]?['content']?['parts']?[0]?['text'];
-      if (candidateText != null) {
-        final parsed = jsonDecode(candidateText);
-        final rawItems = parsed['items'] as List? ?? [];
-        final items = rawItems.map((i) {
-          return AiMealItem(
-            name: (i['name'] as String?) ?? 'Ingredient',
-            estimatedGrams: ((i['grams'] as num?) ?? 100).toDouble(),
-            calories: ((i['calories'] as num?) ?? 0).toDouble(),
-            protein: ((i['protein'] as num?) ?? 0).toDouble(),
-            carbs: ((i['carbs'] as num?) ?? 0).toDouble(),
-            fat: ((i['fat'] as num?) ?? 0).toDouble(),
-          );
-        }).toList();
-
-        return AiEstimatedMeal(
-          query: prompt,
-          totalCalories: ((parsed['total_calories'] as num?) ?? 0).toDouble(),
-          totalProtein: ((parsed['total_protein'] as num?) ?? 0).toDouble(),
-          totalCarbs: ((parsed['total_carbs'] as num?) ?? 0).toDouble(),
-          totalFat: ((parsed['total_fat'] as num?) ?? 0).toDouble(),
-          totalFiber: ((parsed['total_fiber'] as num?) ?? 0).toDouble(),
-          items: items,
-          confidence: 'High',
-          advice:
-              'AI-generated estimate based on global nutritional standards.',
-        );
-      }
+    var previousEnd = 0;
+    for (final match in food.allMatches(clean)) {
+      final name = match[1]!;
+      final data = _ingredientBank[name]!;
+      final prefix = clean.substring(previousEnd, match.start);
+      previousEnd = match.end;
+      final serving = quantity.firstMatch(prefix);
+      final amount = double.tryParse((serving?[1] ?? '1').replaceAll(',', '.'));
+      if (amount == null || !amount.isFinite || amount <= 0) continue;
+      final unit = serving?[2] ?? '';
+      final baseWeight = data['wt']!;
+      final grams = switch (unit) {
+        'kg' || 'kilogram' || 'kilograms' => amount * 1000,
+        'g' || 'gram' || 'grams' => amount,
+        'oz' || 'ounce' || 'ounces' => amount * 28.3495,
+        'tsp' || 'teaspoon' || 'teaspoons' => amount * baseWeight / 3,
+        _ => amount * baseWeight,
+      };
+      if (!grams.isFinite || grams > 10000) continue;
+      final scale = grams / baseWeight;
+      final count = unit.isEmpty && amount > 1
+          ? amount.toStringAsFixed(0) + ' '
+          : '';
+      items.add(
+        AiMealItem(
+          name: count + name.toUpperCase(),
+          estimatedGrams: grams,
+          calories: data['cal_per_unit']! * scale,
+          protein: data['p']! * scale,
+          carbs: data['c']! * scale,
+          fat: data['f']! * scale,
+        ),
+      );
     }
-    return null;
+    return AiEstimatedMeal.fromItems(prompt, items);
   }
 }

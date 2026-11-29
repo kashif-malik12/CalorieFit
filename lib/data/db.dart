@@ -975,6 +975,19 @@ class AppDb {
     return Food.fromMap(rows.first);
   }
 
+  Future<List<Food>> getRecentFoods({int limit = 6}) async {
+    final d = await db;
+    final rows = await d.rawQuery('''
+      SELECT f.*
+      FROM foods f JOIN log_entries l ON l.food_id = f.id
+      WHERE f.is_active = 1
+      GROUP BY f.id
+      ORDER BY MAX(l.date || ' ' || COALESCE(l.time, '')) DESC, MAX(l.id) DESC
+      LIMIT ?
+    ''', [limit]);
+    return rows.map(Food.fromMap).toList();
+  }
+
   Future<int> insertFood(Food food, {DatabaseExecutor? executor}) async {
     final d = executor ?? await db;
     return d.insert('foods', food.toMap());

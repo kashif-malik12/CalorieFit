@@ -7,16 +7,8 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:http/http.dart' as http;
 
-const String kUsdaApiKey = String.fromEnvironment(
-  'USDA_API_KEY',
-  defaultValue: '',
-);
-const String _kUsdaFallbackApiKey = 'DEMO_KEY';
-
-String get _resolvedUsdaApiKey {
-  final key = kUsdaApiKey.trim();
-  return key.isEmpty ? _kUsdaFallbackApiKey : key;
-}
+// Public USDA development access. Keep private provider keys out of clients.
+const String _resolvedUsdaApiKey = 'DEMO_KEY';
 
 class FoodSearchException implements Exception {
   final String message;

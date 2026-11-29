@@ -32,6 +32,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   XFile? _capturedImage;
   bool _isAnalyzing = false;
   bool _isSaving = false;
+  int _estimateRevision = 0;
   String _selectedMeal = 'Lunch';
   double _portionMultiplier = 1.0;
 
@@ -132,6 +133,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   }
 
   Future<void> _pickImage(ImageSource source) async {
+    if (_isSaving || _isAnalyzing) return;
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -140,7 +142,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         imageQuality: 85,
       );
 
+      if (!mounted) return;
       if (picked != null) {
+        final revision = ++_estimateRevision;
         setState(() {
           _capturedImage = picked;
           _isAnalyzing = true;
@@ -156,7 +160,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           File(picked.path),
         );
 
-        if (!mounted) return;
+        if (!mounted || revision != _estimateRevision) return;
 
         setState(() {
           _isAnalyzing = false;
@@ -191,6 +195,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   Future<void> _runEstimation(String query) async {
     final clean = query.trim();
     if (clean.isEmpty) return;
+    final revision = ++_estimateRevision;
 
     setState(() {
       _isAnalyzing = true;
@@ -198,13 +203,13 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     });
     try {
       final meal = await AiNutritionEstimator.instance.estimateMeal(clean);
-      if (!mounted) return;
+      if (!mounted || revision != _estimateRevision) return;
       setState(() {
         _estimatedMeal = meal;
         _isAnalyzing = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || revision != _estimateRevision) return;
       setState(() => _isAnalyzing = false);
     }
   }
@@ -375,6 +380,12 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                       Expanded(
                         child: TextField(
                           controller: _dishNameController,
+                          readOnly: _isSaving,
+                          onChanged: (_) => setState(() {
+                            _estimateRevision++;
+                            _estimatedMeal = null;
+                            _isAnalyzing = false;
+                          }),
                           decoration: InputDecoration(
                             labelText: _isFoodDetected ? 'Identified Food / Dish' : 'Enter or Refine Food Name',
                             hintText: 'e.g. Chicken Caesar Salad, Pizza, Apple...',
@@ -501,7 +512,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                           children: [
                             CircularProgressIndicator(),
                             SizedBox(height: 12),
-                            Text('Scanning image with AI Vision & estimating calories...'),
+                            Text('Checking the photo and estimating nutrition…'),
                           ],
                         ),
                       ),
@@ -510,6 +521,19 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                     Text(meal!.advice)
                   else if (meal != null && (_isFoodDetected || _dishNameController.text.isNotEmpty)) ...[
                     _buildNutritionSummaryCard(theme, meal, mult),
+                    const SizedBox(height: 8),
+                    Text(meal.advice),
+                    for (final (index, item) in meal.items.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(item.name),
+                        subtitle: Text('About ${(item.estimatedGrams * mult).round()} g'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          tooltip: 'Edit ingredient portion',
+                          onPressed: _isSaving ? null : () => _editPortion(meal, index),
+                        ),
+                      ),
                     const SizedBox(height: 16),
 
                     // Meal Category Selector
@@ -562,6 +586,40 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _editPortion(AiEstimatedMeal meal, int index) async {
+    final item = meal.items[index];
+    final multiplier = _portionMultiplier;
+    var input = (item.estimatedGrams * multiplier).toStringAsFixed(1);
+    final grams = await showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(item.name),
+        content: TextFormField(
+          initialValue: input,
+          onChanged: (value) => input = value,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Portion (g)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              final value = double.tryParse(input.trim().replaceAll(',', '.'));
+              if (value != null && value.isFinite && value > 0 && value <= 10000) {
+                Navigator.pop(context, value);
+              }
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || grams == null || _estimatedMeal != meal) return;
+    final items = List<AiMealItem>.of(meal.items);
+    items[index] = item.withGrams(grams / multiplier);
+    setState(() => _estimatedMeal = AiEstimatedMeal.fromItems(meal.query, items));
   }
 
   Widget _buildCameraViewfinder(ThemeData theme) {

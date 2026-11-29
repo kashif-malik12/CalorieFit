@@ -26,8 +26,8 @@ class AppUpdateService {
   AppUpdateService._();
   static final AppUpdateService instance = AppUpdateService._();
 
-  static const String currentVersion = '1.10.3';
-  static const int currentBuildNumber = 19;
+  static const String currentVersion = '1.10.4';
+  static const int currentBuildNumber = 20;
   static const String playStorePackage = 'com.caloriefit.app';
   static const String playStoreWebUrl = 'https://play.google.com/store/apps/details?id=$playStorePackage';
   static const String playStoreMarketUrl = 'market://details?id=$playStorePackage';

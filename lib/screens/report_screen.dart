@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../services/report_service.dart';
+import '../services/app_localization.dart';
 import '../widgets/interactive_charts.dart';
+import 'weight_tracker_sheet.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -53,6 +55,14 @@ class _ReportScreenState extends State<ReportScreen> {
       appBar: AppBar(
         title: const Text('Health & Nutrition Report'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.monitor_weight_outlined),
+            tooltip: 'log_weight'.tr(),
+            onPressed: () async {
+              await showWeightTracker(context);
+              if (mounted) await _loadReport();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.copy_all),
             tooltip: 'Copy Report',

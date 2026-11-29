@@ -183,7 +183,9 @@ class ModernMealSectionCard extends StatelessWidget {
                 }
 
                 final entryImagePath = r['image_path'] as String?;
-                return ListTile(
+                return Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
                   dense: true,
                   onTap: onTapEntry != null ? () => onTapEntry!(r) : null,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
@@ -207,13 +209,13 @@ class ModernMealSectionCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  subtitle: Row(
+                  subtitle: Wrap(
+                    spacing: 8,
                     children: [
                       Text(
                         '$grams$unit${time.isNotEmpty ? ' • $time' : ''}',
                         style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
                       ),
-                      const Spacer(),
                       Text(
                         'P:${itemP.round()}g C:${itemC.round()}g F:${itemF.round()}g',
                         style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
@@ -223,6 +225,7 @@ class ModernMealSectionCard extends StatelessWidget {
                   trailing: IconButton(
                     icon: const Icon(Icons.close, size: 16, color: Colors.grey),
                     onPressed: () => onDeleteEntry(logId),
+                  ),
                   ),
                 );
               },

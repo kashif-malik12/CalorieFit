@@ -111,9 +111,9 @@ class ReportService {
       final startCutoff = df.format(startDate);
       final validWithinPeriod = weights.where((w) => w.date.compareTo(startCutoff) >= 0).toList();
       if (validWithinPeriod.isNotEmpty) {
-        startWt = validWithinPeriod.last.weight;
+        startWt = validWithinPeriod.last.inUnit(wtUnit);
       } else {
-        startWt = weights.last.weight;
+        startWt = weights.last.inUnit(wtUnit);
       }
     }
 

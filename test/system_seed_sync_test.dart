@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common/sqflite.dart' as common;
@@ -8,11 +9,15 @@ import 'package:calorie_fit/settings/target_settings.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory testDb;
 
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     common.databaseFactory = databaseFactoryFfi;
+    testDb = await Directory.systemTemp.createTemp('caloriefit-seed-');
+    await databaseFactoryFfi.setDatabasesPath(testDb.path);
   });
+  tearDownAll(() async => testDb.delete(recursive: true));
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
