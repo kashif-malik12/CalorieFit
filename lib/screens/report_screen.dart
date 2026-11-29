@@ -223,7 +223,7 @@ class _ReportScreenState extends State<ReportScreen> {
                                   const Icon(Icons.lightbulb, color: Colors.amber, size: 22),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Coach Insights & Observations',
+                                    'Automated Diary Summary',
                                     style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                                   ),
                                 ],

@@ -963,8 +963,8 @@ class AppDb {
     return [...user, ...system];
   }
 
-  Future<Food?> getFoodById(int id) async {
-    final d = await db;
+  Future<Food?> getFoodById(int id, {DatabaseExecutor? executor}) async {
+    final d = executor ?? await db;
     final rows = await d.query(
       'foods',
       where: 'id = ?',
@@ -975,8 +975,8 @@ class AppDb {
     return Food.fromMap(rows.first);
   }
 
-  Future<int> insertFood(Food food) async {
-    final d = await db;
+  Future<int> insertFood(Food food, {DatabaseExecutor? executor}) async {
+    final d = executor ?? await db;
     return d.insert('foods', food.toMap());
   }
 
@@ -1132,8 +1132,8 @@ class AppDb {
 
   // ---------------- LOG ENTRIES ----------------
 
-  Future<int> insertLog(LogEntry entry) async {
-    final d = await db;
+  Future<int> insertLog(LogEntry entry, {DatabaseExecutor? executor}) async {
+    final d = executor ?? await db;
 
     if (entry.entryType == 'manual') {
       final e = LogEntry(
@@ -1181,7 +1181,7 @@ class AppDb {
     }
 
     if (entry.foodId != null) {
-      final f = await getFoodById(entry.foodId!);
+      final f = await getFoodById(entry.foodId!, executor: d);
       if (f != null) {
         final withSnap = LogEntry(
           id: entry.id,
@@ -1205,6 +1205,7 @@ class AppDb {
           transFat100: f.transFat,
           entryType: 'food',
           notes: entry.notes,
+          imagePath: entry.imagePath,
         );
         return d.insert('log_entries', withSnap.toMap());
       }

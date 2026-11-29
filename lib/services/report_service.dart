@@ -132,7 +132,7 @@ class ReportService {
       if (diff.abs() <= 150) {
         obs.add('🎯 Spot-on calorie control! Your average intake was within 150 kcal of target.');
       } else if (diff < -150) {
-        obs.add('📉 Operating at a calorie deficit of ${(-diff).round()} kcal below daily target.');
+        obs.add('📉 Average daily intake was ${(-diff).round()} kcal below your target.');
       } else {
         obs.add('📈 Average daily intake exceeded goal by ${diff.round()} kcal.');
       }
@@ -206,7 +206,7 @@ class ReportService {
       buffer.writeln('');
     }
 
-    buffer.writeln('5. COACH OBSERVATIONS & INSIGHTS');
+    buffer.writeln('5. AUTOMATED DIARY SUMMARY');
     for (final note in r.coachObservations) {
       buffer.writeln('• $note');
     }

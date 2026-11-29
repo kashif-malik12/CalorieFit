@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 class AiMealItem {
@@ -79,11 +80,29 @@ class AiNutritionEstimator {
     'cheese': {'cal_per_unit': 110, 'p': 7.0, 'c': 1.0, 'f': 9.0, 'wt': 30},
     'almonds': {'cal_per_unit': 160, 'p': 6.0, 'c': 6.0, 'f': 14.0, 'wt': 28},
     'nuts': {'cal_per_unit': 170, 'p': 5.0, 'c': 6.0, 'f': 15.0, 'wt': 28},
-    'cheeseburger': {'cal_per_unit': 450, 'p': 25.0, 'c': 35.0, 'f': 24.0, 'wt': 180},
-    'sandwich': {'cal_per_unit': 320, 'p': 16.0, 'c': 35.0, 'f': 12.0, 'wt': 160},
+    'cheeseburger': {
+      'cal_per_unit': 450,
+      'p': 25.0,
+      'c': 35.0,
+      'f': 24.0,
+      'wt': 180,
+    },
+    'sandwich': {
+      'cal_per_unit': 320,
+      'p': 16.0,
+      'c': 35.0,
+      'f': 12.0,
+      'wt': 160,
+    },
     'wrap': {'cal_per_unit': 340, 'p': 18.0, 'c': 38.0, 'f': 12.0, 'wt': 180},
     'taco': {'cal_per_unit': 210, 'p': 11.0, 'c': 18.0, 'f': 10.0, 'wt': 100},
-    'burrito': {'cal_per_unit': 520, 'p': 22.0, 'c': 62.0, 'f': 20.0, 'wt': 250},
+    'burrito': {
+      'cal_per_unit': 520,
+      'p': 22.0,
+      'c': 62.0,
+      'f': 20.0,
+      'wt': 250,
+    },
     'pork': {'cal_per_unit': 240, 'p': 26.0, 'c': 0.0, 'f': 14.0, 'wt': 100},
     'turkey': {'cal_per_unit': 135, 'p': 30.0, 'c': 0.0, 'f': 1.0, 'wt': 100},
     'tuna': {'cal_per_unit': 130, 'p': 28.0, 'c': 0.0, 'f': 1.0, 'wt': 100},
@@ -91,11 +110,29 @@ class AiNutritionEstimator {
     'sushi': {'cal_per_unit': 45, 'p': 2.0, 'c': 8.0, 'f': 0.5, 'wt': 35},
     'noodles': {'cal_per_unit': 190, 'p': 5.0, 'c': 40.0, 'f': 1.0, 'wt': 140},
     'ramen': {'cal_per_unit': 430, 'p': 12.0, 'c': 55.0, 'f': 18.0, 'wt': 350},
-    'lasagna': {'cal_per_unit': 380, 'p': 20.0, 'c': 35.0, 'f': 18.0, 'wt': 220},
-    'french fries': {'cal_per_unit': 312, 'p': 3.4, 'c': 41.0, 'f': 15.0, 'wt': 100},
+    'lasagna': {
+      'cal_per_unit': 380,
+      'p': 20.0,
+      'c': 35.0,
+      'f': 18.0,
+      'wt': 220,
+    },
+    'french fries': {
+      'cal_per_unit': 312,
+      'p': 3.4,
+      'c': 41.0,
+      'f': 15.0,
+      'wt': 100,
+    },
     'fries': {'cal_per_unit': 312, 'p': 3.4, 'c': 41.0, 'f': 15.0, 'wt': 100},
     'soup': {'cal_per_unit': 120, 'p': 5.0, 'c': 16.0, 'f': 4.0, 'wt': 240},
-    'omelette': {'cal_per_unit': 210, 'p': 14.0, 'c': 2.0, 'f': 16.0, 'wt': 120},
+    'omelette': {
+      'cal_per_unit': 210,
+      'p': 14.0,
+      'c': 2.0,
+      'f': 16.0,
+      'wt': 120,
+    },
     'bacon': {'cal_per_unit': 43, 'p': 3.0, 'c': 0.1, 'f': 3.3, 'wt': 8},
     'sausage': {'cal_per_unit': 170, 'p': 9.0, 'c': 1.0, 'f': 15.0, 'wt': 50},
     'pancake': {'cal_per_unit': 175, 'p': 4.0, 'c': 28.0, 'f': 5.0, 'wt': 77},
@@ -105,15 +142,36 @@ class AiNutritionEstimator {
     'orange': {'cal_per_unit': 62, 'p': 1.2, 'c': 15.4, 'f': 0.2, 'wt': 130},
     'berries': {'cal_per_unit': 60, 'p': 1.0, 'c': 14.0, 'f': 0.5, 'wt': 100},
     'strawberry': {'cal_per_unit': 32, 'p': 0.7, 'c': 7.7, 'f': 0.3, 'wt': 100},
-    'protein shake': {'cal_per_unit': 180, 'p': 30.0, 'c': 5.0, 'f': 3.0, 'wt': 300},
-    'peanut butter': {'cal_per_unit': 94, 'p': 4.0, 'c': 3.0, 'f': 8.0, 'wt': 16},
+    'protein shake': {
+      'cal_per_unit': 180,
+      'p': 30.0,
+      'c': 5.0,
+      'f': 3.0,
+      'wt': 300,
+    },
+    'peanut butter': {
+      'cal_per_unit': 94,
+      'p': 4.0,
+      'c': 3.0,
+      'f': 8.0,
+      'wt': 16,
+    },
     'cookie': {'cal_per_unit': 140, 'p': 1.5, 'c': 19.0, 'f': 6.5, 'wt': 30},
-    'ice cream': {'cal_per_unit': 207, 'p': 3.5, 'c': 24.0, 'f': 11.0, 'wt': 100},
+    'ice cream': {
+      'cal_per_unit': 207,
+      'p': 3.5,
+      'c': 24.0,
+      'f': 11.0,
+      'wt': 100,
+    },
     'chocolate': {'cal_per_unit': 150, 'p': 2.0, 'c': 17.0, 'f': 9.0, 'wt': 30},
   };
 
   /// Parses natural language input into structured nutritional breakdown
-  Future<AiEstimatedMeal> estimateMeal(String prompt, {String? geminiApiKey}) async {
+  Future<AiEstimatedMeal> estimateMeal(
+    String prompt, {
+    String? geminiApiKey,
+  }) async {
     final clean = prompt.trim().toLowerCase();
     if (clean.isEmpty) {
       throw Exception('Meal description cannot be empty');
@@ -133,7 +191,34 @@ class AiNutritionEstimator {
   }
 
   AiEstimatedMeal _estimateHeuristic(String prompt) {
-    final clean = prompt.toLowerCase();
+    var clean = prompt.toLowerCase();
+    const aliases = {
+      'pommes de terre': 'potato',
+      'pomme de terre': 'potato',
+      'huile d[’\u0027]olive': 'olive oil',
+      '[œo]ufs?|oeufs?': 'egg',
+      'poulet': 'chicken',
+      'riz': 'rice',
+      'saumon': 'salmon',
+      'brocolis?': 'broccoli',
+      'pâtes': 'pasta',
+      'pommes?': 'apple',
+      'bananes?': 'banana',
+      'yaourts?': 'yogurt',
+      'fromages?': 'cheese',
+      'avocats?': 'avocado',
+      'lait': 'milk',
+      'pain': 'bread',
+    };
+    for (final alias in aliases.entries) {
+      clean = clean.replaceAllMapped(
+        RegExp(
+          '(^|[^a-zà-ÿœ])(?:${alias.key})'
+          r'(?=$|[^a-zà-ÿœ])',
+        ),
+        (match) => '${match[1]}${alias.value}',
+      );
+    }
     final items = <AiMealItem>[];
 
     double sumCal = 0;
@@ -152,7 +237,8 @@ class AiNutritionEstimator {
       final textAfter = match.group(2) ?? '';
 
       for (final entry in _ingredientBank.entries) {
-        if (textAfter.contains(entry.key) && !detectedKeys.contains(entry.key)) {
+        if (textAfter.contains(entry.key) &&
+            !detectedKeys.contains(entry.key)) {
           detectedKeys.add(entry.key);
           final data = entry.value;
           final cal = data['cal_per_unit']! * qty;
@@ -161,14 +247,17 @@ class AiNutritionEstimator {
           final f = data['f']! * qty;
           final wt = data['wt']! * qty;
 
-          items.add(AiMealItem(
-            name: '${qty.round() > 1 ? "${qty.toStringAsFixed(0)} " : ""}${entry.key.toUpperCase()}',
-            estimatedGrams: wt,
-            calories: cal,
-            protein: p,
-            carbs: c,
-            fat: f,
-          ));
+          items.add(
+            AiMealItem(
+              name:
+                  '${qty.round() > 1 ? "${qty.toStringAsFixed(0)} " : ""}${entry.key.toUpperCase()}',
+              estimatedGrams: wt,
+              calories: cal,
+              protein: p,
+              carbs: c,
+              fat: f,
+            ),
+          );
 
           sumCal += cal;
           sumP += p;
@@ -190,14 +279,16 @@ class AiNutritionEstimator {
         final f = data['f']!;
         final wt = data['wt']!;
 
-        items.add(AiMealItem(
-          name: entry.key.toUpperCase(),
-          estimatedGrams: wt,
-          calories: cal,
-          protein: p,
-          carbs: c,
-          fat: f,
-        ));
+        items.add(
+          AiMealItem(
+            name: entry.key.toUpperCase(),
+            estimatedGrams: wt,
+            calories: cal,
+            protein: p,
+            carbs: c,
+            fat: f,
+          ),
+        );
 
         sumCal += cal;
         sumP += p;
@@ -206,32 +297,18 @@ class AiNutritionEstimator {
       }
     }
 
-    if (items.isEmpty) {
-      // General fallback estimation
-      sumCal = 350;
-      sumP = 15;
-      sumC = 45;
-      sumF = 12;
-      items.add(AiMealItem(
-        name: prompt,
-        estimatedGrams: 200,
-        calories: sumCal,
-        protein: sumP,
-        carbs: sumC,
-        fat: sumF,
-      ));
-    }
-
     return AiEstimatedMeal(
       query: prompt,
       totalCalories: sumCal,
       totalProtein: sumP,
       totalCarbs: sumC,
       totalFat: sumF,
-      totalFiber: (sumC * 0.1).clamp(1.0, 15.0),
+      totalFiber: (sumC * 0.1).clamp(0.0, 15.0),
       items: items,
-      confidence: items.length > 1 ? 'High' : 'Estimated',
-      advice: 'Estimated using standard dietary reference databases. You can adjust grams before logging.',
+      confidence: items.isEmpty ? 'No match' : 'Estimated',
+      advice: items.isEmpty
+          ? 'No ingredients matched. Search for a food or enter nutrition manually.'
+          : 'Review the matched ingredients and portions before logging.',
     );
   }
 
@@ -247,22 +324,21 @@ class AiNutritionEstimator {
       'contents': [
         {
           'parts': [
-            {'text': '$systemInstruction\nMeal: $prompt'}
-          ]
-        }
+            {'text': '$systemInstruction\nMeal: $prompt'},
+          ],
+        },
       ],
       'generationConfig': {'response_mime_type': 'application/json'},
     });
 
-    final resp = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: body,
-    ).timeout(const Duration(seconds: 8));
+    final resp = await http
+        .post(url, headers: {'Content-Type': 'application/json'}, body: body)
+        .timeout(const Duration(seconds: 8));
 
     if (resp.statusCode == 200) {
       final jsonResp = jsonDecode(resp.body);
-      final candidateText = jsonResp['candidates']?[0]?['content']?['parts']?[0]?['text'];
+      final candidateText =
+          jsonResp['candidates']?[0]?['content']?['parts']?[0]?['text'];
       if (candidateText != null) {
         final parsed = jsonDecode(candidateText);
         final rawItems = parsed['items'] as List? ?? [];
@@ -286,7 +362,8 @@ class AiNutritionEstimator {
           totalFiber: ((parsed['total_fiber'] as num?) ?? 0).toDouble(),
           items: items,
           confidence: 'High',
-          advice: 'AI-generated estimate based on global nutritional standards.',
+          advice:
+              'AI-generated estimate based on global nutritional standards.',
         );
       }
     }

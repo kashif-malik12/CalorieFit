@@ -235,7 +235,7 @@ class _BackupSyncDialogState extends State<BackupSyncDialog> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Copy your entire food diary, water logs, weight history, and custom foods into a single JSON backup.',
+                'Back up diary entries, custom foods and meal templates, targets, and water, weight, fasting, and exercise history. Meal photo files are excluded.',
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
               ),
               const SizedBox(height: 8),
