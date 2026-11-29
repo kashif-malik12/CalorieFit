@@ -70,12 +70,12 @@ VIDEO_THEMES = {
                 "hook_sub": "100% Free, Zero Ads, No Accounts.",
                 "voiceover": "I built CalorieFit: a free, offline-first calorie and intermittent fasting tracker for Android.",
                 "screenshot_idx": 1,
-                "badge_text": "🔒 100% LOCAL-FIRST & PRIVATE"
+                "badge_text": "🔒 DIARY STORED LOCALLY BY DEFAULT"
             },
             {
                 "hook_top": "BARCODE & FASTING IN 1 APP ⚡",
                 "hook_sub": "Instant barcode lookup + 16:8 fasting timer.",
-                "voiceover": "You get a free barcode scanner, daily macro targets, and intermittent fasting timers with ketosis stages.",
+                "voiceover": "You get a free barcode scanner, daily macro targets, and intermittent fasting timers with elapsed-time milestones.",
                 "screenshot_idx": 2,
                 "badge_text": "⏳ 16:8 FASTING + MACROS"
             },
@@ -135,7 +135,7 @@ VIDEO_THEMES = {
             },
             {
                 "hook_top": "BUILT-IN FASTING TIMER 🔥",
-                "hook_sub": "14:10, 16:8, 18:6, 20:4 with ketosis stages.",
+                "hook_sub": "14:10, 16:8, 18:6, 20:4 with elapsed-time milestones.",
                 "voiceover": "CalorieFit combines an intermittent fasting countdown timer directly with your daily calorie diary.",
                 "screenshot_idx": 0,
                 "badge_text": "⚡ KETOSIS STAGE TRACKING"
@@ -157,36 +157,29 @@ VIDEO_THEMES = {
         ]
     },
     4: {
-        "title": "The Only Diet App That Respects Your Privacy",
-        "caption": "Did you know diet apps sell your body weight and eating logs to ad brokers? 🛑 CalorieFit is 100% offline-first with local SQLite and PIN lock. Zero cloud tracking! #privacy #cybersecurity #degoogle #android #offlineapp #fitnesstracker #indiedev",
+        "title": "Log a Meal in Airplane Mode",
+        "caption": "Try this in airplane mode: open CalorieFit, pick a saved food, and log your portion. Your diary stays on your device by default. #CalorieFit #Android #FoodDiary",
         "scenes": [
             {
-                "hook_top": "DO DIET APPS SELL YOUR DATA? 🕵️‍♂️",
-                "hook_sub": "Health and weight data sold to ad brokers.",
-                "voiceover": "Did you know mainstream diet trackers sell your sensitive weight and health logs to ad brokers?",
-                "screenshot_idx": 0,
-                "badge_text": "🛑 ZERO DATA BROKERS"
+                "hook_top": "LOG LUNCH WITH NO SIGNAL",
+                "hook_sub": "Open your CalorieFit diary.",
+                "voiceover": "Here is how to log a meal in airplane mode. Open your CalorieFit diary.",
+                "screenshot_idx": 4,
+                "badge_text": "CALORIEFIT FOR ANDROID"
             },
             {
-                "hook_top": "100% LOCAL-FIRST SQLITE 🔒",
-                "hook_sub": "All logs stay encrypted on your phone.",
-                "voiceover": "CalorieFit is completely local-first. All your nutrition logs and weights stay on your phone SQLite database.",
-                "screenshot_idx": 1,
-                "badge_text": "📱 WORKS 100% OFFLINE"
-            },
-            {
-                "hook_top": "NO ACCOUNTS OR EMAILS 🛡️",
-                "hook_sub": "No login screen. Built-in PIN security.",
-                "voiceover": "No accounts, no email required, zero tracking pixels, and a built-in privacy PIN lock.",
+                "hook_top": "PICK A SAVED FOOD",
+                "hook_sub": "Choose a portion and add it.",
+                "voiceover": "Choose a saved food, enter the portion and then tap Add.",
                 "screenshot_idx": 2,
-                "badge_text": "🔑 BIOMETRIC & PIN LOCK"
+                "badge_text": "WORKS WITH SAVED FOODS OFFLINE"
             },
             {
-                "hook_top": "PRIVATE & FREE ON ANDROID 📲",
-                "hook_sub": "Search 'CalorieFit' on Google Play.",
-                "voiceover": "Protect your personal health data. Download CalorieFit free on Google Play today.",
-                "screenshot_idx": 0,
-                "badge_text": "👉 GET CALORIEFIT FREE"
+                "hook_top": "CHECK YOUR DAILY TOTALS",
+                "hook_sub": "Your diary stays on your device by default.",
+                "voiceover": "Check your daily totals in the diary. Your diary stays on your device by default.",
+                "screenshot_idx": 4,
+                "badge_text": "GET CALORIEFIT ON GOOGLE PLAY"
             }
         ]
     },
@@ -225,36 +218,29 @@ VIDEO_THEMES = {
         ]
     },
     6: {
-        "title": "Glanceable Home Screen Widgets",
-        "caption": "See your remaining calories and fasting window right on your home screen! 📱 CalorieFit has Material 3 widgets with zero ads. Grab it free on Play Store! #androidhomescreen #androidwidgets #cico #fitnessgoals #macros #caloriedeficit",
+        "title": "Reuse a Meal Template",
+        "caption": "Eat the same breakfast most days? Save it as a meal template and add it without entering every ingredient again. #CalorieFit #MealPrep #FoodDiary",
         "scenes": [
             {
-                "hook_top": "CHECK CALORIES IN 1 SECOND 📱",
-                "hook_sub": "Glanceable Android home screen widgets.",
-                "voiceover": "Stop having to open a bloated app every time you just want to check your remaining protein and calories.",
+                "hook_top": "SAME BREAKFAST TOMORROW?",
+                "hook_sub": "Save it as a meal template.",
+                "voiceover": "If you eat the same breakfast most days, save it as a meal template.",
                 "screenshot_idx": 0,
-                "badge_text": "📱 HOME SCREEN WIDGETS"
+                "badge_text": "CALORIEFIT FOR ANDROID"
             },
             {
-                "hook_top": "REAL-TIME FASTING COUNTDOWN ⏳",
-                "hook_sub": "Watch your ketosis stages throughout the day.",
-                "voiceover": "CalorieFit gives you clean Android home screen widgets with remaining calories and real-time fasting timers.",
-                "screenshot_idx": 2,
-                "badge_text": "⏳ GLANCEABLE TIMERS"
+                "hook_top": "OPEN YOUR DIARY",
+                "hook_sub": "Choose Add from My Templates.",
+                "voiceover": "Open the diary, tap Add, and choose Add from My Templates.",
+                "screenshot_idx": 5,
+                "badge_text": "REUSE A SAVED MEAL"
             },
             {
-                "hook_top": "MATERIAL 3 & OFFLINE FIRST 🎨",
-                "hook_sub": "Sleek dynamic theming with zero battery drain.",
-                "voiceover": "Designed with modern Material Three theming, ultra low battery drain, and zero intrusive ads.",
-                "screenshot_idx": 1,
-                "badge_text": "⚡ 100% AD-FREE UI"
-            },
-            {
-                "hook_top": "FREE ON GOOGLE PLAY 📲",
-                "hook_sub": "Search 'CalorieFit' on Play Store.",
-                "voiceover": "Download CalorieFit completely free on Google Play and customize your widgets today.",
-                "screenshot_idx": 0,
-                "badge_text": "👉 DOWNLOAD NOW"
+                "hook_top": "CHECK YOUR DAILY TOTALS",
+                "hook_sub": "See the calories and macros in your diary.",
+                "voiceover": "See the calories and macros in your diary. Get CalorieFit on Google Play.",
+                "screenshot_idx": 4,
+                "badge_text": "GET CALORIEFIT ON GOOGLE PLAY"
             }
         ]
     },
@@ -281,7 +267,7 @@ VIDEO_THEMES = {
                 "hook_sub": "All data stays private on your phone.",
                 "voiceover": "No accounts, no ads, works offline, and respects your privacy. Built by a developer who uses it every day.",
                 "screenshot_idx": 0,
-                "badge_text": "🔒 100% PRIVATE DIARY"
+                "badge_text": "🔒 LOCAL DIARY BY DEFAULT"
             },
             {
                 "hook_top": "SUPPORT INDIE APPS ON PLAY STORE 📲",
@@ -432,13 +418,19 @@ def render_scene_frame(scene, screenshot_path, out_path, frame_w=1080, frame_h=1
 
     base.convert("RGB").save(str(out_path), "PNG", quality=95)
 
+def campaign_video_name(day):
+    if day == 4:
+        return "CalorieFit_Video_Day4_Meal_Logging.mp4"
+    return f"CalorieFit_Video_Day{day}.mp4"
+
+
 def auto_cleanup_storage():
     """
     Ensures storage never balloons.
-    Strictly keeps only the current 7 daily video files (Day1 to Day7).
-    Deletes any orphaned, temporary, or outdated files so total storage stays under ~25 MB forever.
+    Keeps the seven campaign assets and the original Day 4 link used in earlier posts.
     """
     allowed_names = {f"CalorieFit_Video_Day{d}.mp4" for d in range(1, 8)}
+    allowed_names.add(campaign_video_name(4))
     for target_dir in [OUTPUT_DIR, ROOT_DIR / "docs" / "videos"]:
         if target_dir.exists():
             for p in target_dir.glob("*"):
@@ -450,11 +442,23 @@ def auto_cleanup_storage():
                         pass
 
 def build_video(day=1):
+    theme = VIDEO_THEMES.get(day, VIDEO_THEMES[1])
+    final_video_name = campaign_video_name(day)
+    prepared = ROOT_DIR / "docs" / "videos" / final_video_name
+    if day in (4, 6) and prepared.is_file():
+        print(f"🎬 Rendering Video for Day {day}: '{theme['title']}'...")
+        print(f"Using the prepared campaign video: {prepared.name}")
+        return {
+            "path": prepared,
+            "name": final_video_name,
+            "caption": theme["caption"],
+            "title": theme["title"],
+        }
+
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     tmp_dir = OUTPUT_DIR / f"temp_day_{day}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    theme = VIDEO_THEMES.get(day, VIDEO_THEMES[1])
     scenes = theme["scenes"]
 
     screenshots = sorted(list(SCREENSHOTS_DIR.glob("*.jpeg")) + list(SCREENSHOTS_DIR.glob("*.png")))
@@ -497,7 +501,6 @@ def build_video(day=1):
         for clip in scene_clips:
             f.write(f"file '{clip.resolve()}'\n")
 
-    final_video_name = f"CalorieFit_Video_Day{day}.mp4"
     final_video_path = OUTPUT_DIR / final_video_name
 
     concat_cmd = [
@@ -526,7 +529,7 @@ def build_video(day=1):
     import shutil
     shutil.copy2(str(final_video_path), str(docs_video_dir / final_video_name))
 
-    # Automatic Storage Cap: Keep strictly the 7 rotating day files, delete any orphan/extra files
+    # Keep campaign assets and the historical Day 4 link.
     auto_cleanup_storage()
 
     print(f"🎉 SUCCESS: Video rendered -> {final_video_path}")
