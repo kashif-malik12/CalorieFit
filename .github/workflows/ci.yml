@@ -2,9 +2,9 @@ name: CalorieFit CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, codex/caloriefit-verification ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, codex/caloriefit-verification ]
 
 jobs:
   test:
