@@ -213,7 +213,7 @@ class _ModernCalorieDashboardState extends State<ModernCalorieDashboard> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    _showMicros ? 'Hide Micronutrients' : 'Detailed Micronutrients (Fiber, Sodium, Sat. Fat)',
+                    _showMicros ? 'Hide Micronutrients' : 'Show Micronutrients',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
                   ),
                   const SizedBox(width: 4),

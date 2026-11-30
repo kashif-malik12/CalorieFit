@@ -3633,6 +3633,9 @@ class _TodayPageState extends State<TodayPage> {
             icon: const Icon(Icons.more_vert),
             onSelected: (val) async {
               switch (val) {
+                case 'logging_options':
+                  await _showAddMenu();
+                  break;
                 case 'dashboard_weight':
                 case 'dashboard_water':
                   final prefs = await SharedPreferences.getInstance();
@@ -3671,6 +3674,10 @@ class _TodayPageState extends State<TodayPage> {
               }
             },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'logging_options',
+                child: Text('logging_options'.tr()),
+              ),
               CheckedPopupMenuItem(
                 value: 'dashboard_weight', checked: _showWeight,
                 child: const Text('Show weight on dashboard'),
@@ -3743,11 +3750,6 @@ class _TodayPageState extends State<TodayPage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddMenu,
-        tooltip: 'Add food, exercise, scan',
-        child: const Icon(Icons.add),
-      ),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: FutureBuilder(
@@ -3816,6 +3818,132 @@ class _TodayPageState extends State<TodayPage> {
 
             return ListView(
               children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _addLogEntryFromFoods(),
+                      icon: const Icon(Icons.add),
+                      label: Text('add_food_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openFoodScanner(context),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text('scan_meal_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openBarcodeScanner(context, () {
+                        if (mounted) setState(() {});
+                      }, date: _date),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: Text('scan_barcode_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _addFromTemplates,
+                      icon: const Icon(Icons.bookmark_border),
+                      label: Text('saved_meals_action'.tr()),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _showRecentFoods,
+                      icon: const Icon(Icons.history),
+                      label: Text('recent_foods_action'.tr()),
+                    ),
+                    if (_showWeight) OutlinedButton.icon(
+                      onPressed: _logWeightFromDiary,
+                      icon: const Icon(Icons.monitor_weight_outlined),
+                      label: FutureBuilder<WeightLog?>(
+                        future: _latestWeight,
+                        builder: (context, snapshot) {
+                          final weight = snapshot.data;
+                          return Text(weight == null ? 'log_weight'.tr()
+                              : "${'weight'.tr()} · ${NumberFormat('0.#').format(weight.weight)} ${weight.unit}");
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ModernCalorieDashboard(
+                  takenCalories: totals.calories.round(),
+                  targetCalories: targets.calories,
+                  burnedCalories: burned,
+                  totals: totals,
+                  targets: targets,
+                  onEditTargets: () async {
+                    await editTargetsForDateOneDialog(context, _date);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(height: 14),
+                ModernMealSectionCard(
+                  categoryName: 'Breakfast',
+                  mealIcon: Icons.free_breakfast_outlined,
+                  entries: breakfastEntries,
+                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Breakfast'),
+                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Breakfast'),
+                  onDeleteEntry: (logId) async {
+                    await AppDb.instance.deleteLog(logId);
+                    if (mounted) setState(() {});
+                  },
+                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
+                ),
+                ModernMealSectionCard(
+                  categoryName: 'Lunch',
+                  mealIcon: Icons.lunch_dining_outlined,
+                  entries: lunchEntries,
+                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Lunch'),
+                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Lunch'),
+                  onDeleteEntry: (logId) async {
+                    await AppDb.instance.deleteLog(logId);
+                    if (mounted) setState(() {});
+                  },
+                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
+                ),
+                ModernMealSectionCard(
+                  categoryName: 'Dinner',
+                  mealIcon: Icons.dinner_dining_outlined,
+                  entries: dinnerEntries,
+                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Dinner'),
+                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Dinner'),
+                  onDeleteEntry: (logId) async {
+                    await AppDb.instance.deleteLog(logId);
+                    if (mounted) setState(() {});
+                  },
+                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
+                ),
+                ModernMealSectionCard(
+                  categoryName: 'Snacks',
+                  mealIcon: Icons.apple_outlined,
+                  entries: snackEntries,
+                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Afternoon Snack'),
+                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Snack'),
+                  onDeleteEntry: (logId) async {
+                    await AppDb.instance.deleteLog(logId);
+                    if (mounted) setState(() {});
+                  },
+                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
+                ),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.copy_all, color: Colors.blue),
+                            label: const Text("Copy yesterday's meals"),
+                            onPressed: _copyYesterdayMeals,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_showWater) ...[
+                  _buildWaterTrackerCard(context, _date, () => setState(() {})),
+                  const SizedBox(height: 14),
+                ],
+                _buildQuickFavoritesBar(),
                 FutureBuilder<ReminderSettings>(
                   future: ReminderService.instance.loadSettings(),
                   builder: (_, snap) {
@@ -3863,132 +3991,6 @@ class _TodayPageState extends State<TodayPage> {
                     );
                   },
                 ),
-                ModernCalorieDashboard(
-                  takenCalories: totals.calories.round(),
-                  targetCalories: targets.calories,
-                  burnedCalories: burned,
-                  totals: totals,
-                  targets: targets,
-                  onEditTargets: () async {
-                    await editTargetsForDateOneDialog(context, _date);
-                    if (mounted) setState(() {});
-                  },
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => _addLogEntryFromFoods(),
-                      icon: const Icon(Icons.search),
-                      label: Text('food_search_action'.tr()),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _openFoodScanner(context),
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: Text('scan_meal_action'.tr()),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _openBarcodeScanner(context, () {
-                        if (mounted) setState(() {});
-                      }, date: _date),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: Text('scan_barcode_action'.tr()),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _addFromTemplates,
-                      icon: const Icon(Icons.bookmark_border),
-                      label: Text('saved_meals_action'.tr()),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _showRecentFoods,
-                      icon: const Icon(Icons.history),
-                      label: const Text('Recent foods'),
-                    ),
-                    if (_showWeight) OutlinedButton.icon(
-                      onPressed: _logWeightFromDiary,
-                      icon: const Icon(Icons.monitor_weight_outlined),
-                      label: FutureBuilder<WeightLog?>(
-                        future: _latestWeight,
-                        builder: (context, snapshot) {
-                          final weight = snapshot.data;
-                          return Text(weight == null ? 'log_weight'.tr()
-                              : "${'weight'.tr()} · ${NumberFormat('0.#').format(weight.weight)} ${weight.unit}");
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                if (_showWater) ...[
-                  _buildWaterTrackerCard(context, _date, () => setState(() {})),
-                  const SizedBox(height: 14),
-                ],
-                _buildQuickFavoritesBar(),
-                ModernMealSectionCard(
-                  categoryName: 'Breakfast',
-                  emoji: '🍳',
-                  entries: breakfastEntries,
-                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Breakfast'),
-                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Breakfast'),
-                  onDeleteEntry: (logId) async {
-                    await AppDb.instance.deleteLog(logId);
-                    if (mounted) setState(() {});
-                  },
-                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
-                ),
-                ModernMealSectionCard(
-                  categoryName: 'Lunch',
-                  emoji: '🥗',
-                  entries: lunchEntries,
-                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Lunch'),
-                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Lunch'),
-                  onDeleteEntry: (logId) async {
-                    await AppDb.instance.deleteLog(logId);
-                    if (mounted) setState(() {});
-                  },
-                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
-                ),
-                ModernMealSectionCard(
-                  categoryName: 'Dinner',
-                  emoji: '🍲',
-                  entries: dinnerEntries,
-                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Dinner'),
-                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Dinner'),
-                  onDeleteEntry: (logId) async {
-                    await AppDb.instance.deleteLog(logId);
-                    if (mounted) setState(() {});
-                  },
-                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
-                ),
-                ModernMealSectionCard(
-                  categoryName: 'Snacks',
-                  emoji: '🍎',
-                  entries: snackEntries,
-                  onAddMeal: () => _addLogEntryFromFoods(defaultMeal: 'Afternoon Snack'),
-                  onScanMeal: () => _openFoodScanner(context, defaultMeal: 'Snack'),
-                  onDeleteEntry: (logId) async {
-                    await AppDb.instance.deleteLog(logId);
-                    if (mounted) setState(() {});
-                  },
-                  onTapEntry: (entry) => _showTodayEntryDetails(context, entry),
-                ),
-                if (rows.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    child: Center(
-                      child: Column(
-                        children: [
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.copy_all, color: Colors.blue),
-                            label: const Text("Copy yesterday's meals"),
-                            onPressed: _copyYesterdayMeals,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 const SizedBox(height: 80),
               ],
             );

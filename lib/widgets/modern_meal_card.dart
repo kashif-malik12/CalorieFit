@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class ModernMealSectionCard extends StatelessWidget {
   final String categoryName;
-  final String emoji;
+  final IconData mealIcon;
   final List<Map<String, Object?>> entries;
   final VoidCallback onAddMeal;
   final VoidCallback? onScanMeal;
@@ -12,7 +12,7 @@ class ModernMealSectionCard extends StatelessWidget {
   const ModernMealSectionCard({
     super.key,
     required this.categoryName,
-    required this.emoji,
+    required this.mealIcon,
     required this.entries,
     required this.onAddMeal,
     this.onScanMeal,
@@ -70,7 +70,7 @@ class ModernMealSectionCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
             child: Row(
               children: [
-                Text(emoji, style: const TextStyle(fontSize: 20)),
+                Icon(mealIcon, size: 20, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
                 Text(
                   categoryName,
