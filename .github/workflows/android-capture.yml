@@ -1,0 +1,45 @@
+name: Capture CalorieFit on Android
+on:
+  push:
+    branches: [codex/caloriefit-capture-21]
+    paths: ['.github/workflows/android-capture.yml', 'scripts/capture_build_21.py']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug --target-platform android-x64
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: python3 scripts/capture_build_21.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CalorieFit-build21-device-captures
+          path: captures/
+      - name: Make the synthetic-data captures available for review
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- captures
+          git commit -m 'Capture CalorieFit 1.10.5 on Android'
+          git push origin HEAD:codex/caloriefit-capture-21
