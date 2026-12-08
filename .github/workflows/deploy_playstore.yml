@@ -5,6 +5,17 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play release track'
+        required: true
+        default: 'internal'
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
 
 jobs:
   release:
@@ -49,10 +60,11 @@ jobs:
         run: |
           echo "$PLAY_STORE_JSON_KEY" > play_service_account.json
 
-      - name: Upload to Google Play Production
+      - name: Upload to Google Play
         if: env.PLAY_STORE_JSON_KEY != ''
         env:
           PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          PLAY_TRACK: ${{ inputs.track || 'production' }}
         run: |
           python -c "
           import os, sys
@@ -63,7 +75,7 @@ jobs:
           key_file = 'play_service_account.json'
           aab_path = 'build/app/outputs/bundle/release/app-release.aab'
           package_name = 'com.caloriefit.app'
-          track = 'production'
+          track = os.environ.get('PLAY_TRACK', 'production')
 
           credentials = service_account.Credentials.from_service_account_file(
               key_file,
