@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../data/db.dart';
 import '../data/models.dart';
 import '../services/ai_nutrition_estimator.dart';
+import '../services/barcode_service.dart';
+import '../services/food_search.dart';
 import '../services/food_vision_service.dart';
 
 class FoodScannerScreen extends StatefulWidget {
@@ -27,6 +30,7 @@ class FoodScannerScreen extends StatefulWidget {
 class _FoodScannerScreenState extends State<FoodScannerScreen>
     with SingleTickerProviderStateMixin {
   final ImagePicker _picker = ImagePicker();
+  static const _barcodeChannel = MethodChannel('com.caloriefit.app/barcode');
   late final AnimationController _scanAnimController;
 
   XFile? _capturedImage;
@@ -39,10 +43,16 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   // Vision detection states
   bool _hasScanned = false;
   bool _isFoodDetected = false;
+  bool _isBroadCategory = false;
+  bool _isBarcodeMatch = false;
+  String? _detectedCategory;
   String? _nonFoodCategory;
   String? _nonFoodMessage;
   double _detectionConfidence = 0.0;
   List<String> _detectedLabels = [];
+  List<String> _suggestedMatches = [];
+  List<FoodSearchResult> _usdaCandidates = [];
+  bool _isSearchingUsda = false;
 
   AiEstimatedMeal? _estimatedMeal;
   final TextEditingController _dishNameController = TextEditingController();
@@ -150,10 +160,33 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           _isAnalyzing = true;
           _hasScanned = true;
           _isFoodDetected = false;
+          _isBroadCategory = false;
+          _isBarcodeMatch = false;
+          _detectedCategory = null;
           _nonFoodCategory = null;
           _nonFoodMessage = null;
+          _suggestedMatches = [];
+          _usdaCandidates = [];
           _estimatedMeal = null;
         });
+
+        // If the photo shows a packaged product with a barcode, look it up first.
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          final barcodeMeal = await _tryLookupBarcodeFromPhoto(picked.path);
+          if (!mounted || revision != _estimateRevision) return;
+          if (barcodeMeal != null) {
+            setState(() {
+              _isAnalyzing = false;
+              _isFoodDetected = true;
+              _isBarcodeMatch = true;
+              _detectionConfidence = 1.0;
+              _detectedLabels = [barcodeMeal.barcodeTag];
+              _dishNameController.text = barcodeMeal.title;
+              _estimatedMeal = barcodeMeal.meal;
+            });
+            return;
+          }
+        }
 
         // Run ML Vision on the captured photo
         final visionResult = await FoodVisionService.instance.analyzeImageFile(
@@ -166,6 +199,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           _isAnalyzing = false;
           _detectedLabels = visionResult.allLabels;
           _detectionConfidence = visionResult.confidence;
+          _isBroadCategory = visionResult.isBroadCategory;
+          _detectedCategory = visionResult.detectedCategory;
+          _suggestedMatches = visionResult.suggestedMatches;
 
           if (visionResult.isFood) {
             _isFoodDetected = true;
@@ -192,6 +228,44 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     }
   }
 
+  Future<({String title, String barcodeTag, AiEstimatedMeal meal})?>
+      _tryLookupBarcodeFromPhoto(String path) async {
+    try {
+      final code = await _barcodeChannel.invokeMethod<String>('readPhoto', {
+        'path': path,
+      });
+      if (code == null || !BarcodeService.isProductCode(code)) return null;
+      final product = await BarcodeService.instance.lookupBarcode(code);
+      if (product == null) return null;
+      final title = product.brand.isNotEmpty
+          ? '${product.name} (${product.brand})'
+          : product.name;
+      final meal = AiEstimatedMeal(
+        query: title,
+        totalCalories: product.calories,
+        totalProtein: product.protein,
+        totalCarbs: product.carbs,
+        totalFat: product.fat,
+        totalFiber: product.fiber,
+        items: [
+          AiMealItem(
+            name: title,
+            estimatedGrams: 100,
+            calories: product.calories,
+            protein: product.protein,
+            carbs: product.carbs,
+            fat: product.fat,
+          ),
+        ],
+        confidence: 'High',
+        advice: 'Matched product barcode $code (values per 100g). Adjust portion size below if needed.',
+      );
+      return (title: title, barcodeTag: 'Barcode $code', meal: meal);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _runEstimation(String query) async {
     final clean = query.trim();
     if (clean.isEmpty) return;
@@ -200,9 +274,13 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     setState(() {
       _isAnalyzing = true;
       _estimatedMeal = null;
+      _usdaCandidates = [];
     });
     try {
-      final meal = await AiNutritionEstimator.instance.estimateMeal(clean);
+      var meal = await AiNutritionEstimator.instance.estimateMeal(clean);
+      if (meal.items.isEmpty) {
+        meal = await _lookupLocalFoodFallback(clean) ?? meal;
+      }
       if (!mounted || revision != _estimateRevision) return;
       setState(() {
         _estimatedMeal = meal;
@@ -212,6 +290,99 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       if (!mounted || revision != _estimateRevision) return;
       setState(() => _isAnalyzing = false);
     }
+  }
+
+  Future<AiEstimatedMeal?> _lookupLocalFoodFallback(String query) async {
+    try {
+      final matches = await AppDb.instance.getActiveFoods(query: query);
+      if (matches.isEmpty) return null;
+      final lower = query.toLowerCase();
+      final food = matches.firstWhere(
+        (f) => f.name.toLowerCase() == lower,
+        orElse: () => matches.first,
+      );
+      final isGramOrMl = food.unit == 'g' || food.unit == 'ml';
+      final grams = isGramOrMl && food.baseAmount > 0 ? food.baseAmount : 100.0;
+      return AiEstimatedMeal(
+        query: query,
+        totalCalories: food.calories,
+        totalProtein: food.protein,
+        totalCarbs: food.carbs,
+        totalFat: food.fat,
+        totalFiber: food.fiber,
+        items: [
+          AiMealItem(
+            name: food.name,
+            estimatedGrams: grams,
+            calories: food.calories,
+            protein: food.protein,
+            carbs: food.carbs,
+            fat: food.fat,
+          ),
+        ],
+        confidence: 'High',
+        advice: 'Matched "${food.name}" from your local food library.',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _searchUsdaOnline(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty || _isSearchingUsda) return;
+    setState(() {
+      _isSearchingUsda = true;
+      _usdaCandidates = [];
+    });
+    try {
+      final results = await searchFoodsOnline(clean);
+      if (!mounted) return;
+      setState(() {
+        _usdaCandidates = results.take(5).toList();
+        _isSearchingUsda = false;
+      });
+      if (results.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No USDA matches found for "$clean".')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSearchingUsda = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
+  }
+
+  void _selectUsdaResult(FoodSearchResult res) {
+    setState(() {
+      _isFoodDetected = true;
+      _isBroadCategory = false;
+      _dishNameController.text = res.name;
+      _usdaCandidates = [];
+      _estimatedMeal = AiEstimatedMeal(
+        query: res.name,
+        totalCalories: res.calories,
+        totalProtein: res.protein,
+        totalCarbs: res.carbs,
+        totalFat: res.fat,
+        totalFiber: res.fiber,
+        items: [
+          AiMealItem(
+            name: res.name,
+            estimatedGrams: 100,
+            calories: res.calories,
+            protein: res.protein,
+            carbs: res.carbs,
+            fat: res.fat,
+          ),
+        ],
+        confidence: 'High',
+        advice: 'Matched via USDA FoodData Central (per 100g). Adjust portion below if needed.',
+      );
+    });
   }
 
   Future<void> _logFoodEntry() async {
@@ -371,6 +542,10 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                   // State 2: Food detected banner
                   if (_hasScanned && !_isAnalyzing && _isFoodDetected) ...[
                     _buildFoodVerifiedBanner(theme),
+                    if (_suggestedMatches.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _buildSuggestedMatchesRow(theme),
+                    ],
                     const SizedBox(height: 14),
                   ],
 
@@ -385,6 +560,8 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                             _estimateRevision++;
                             _estimatedMeal = null;
                             _isAnalyzing = false;
+                            _isBarcodeMatch = false;
+                            _usdaCandidates = [];
                           }),
                           decoration: InputDecoration(
                             labelText: _isFoodDetected ? 'Identified Food / Dish' : 'Enter or Refine Food Name',
@@ -440,6 +617,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                             onSelected: (_) {
                               setState(() {
                                 _isFoodDetected = true;
+                                _isBroadCategory = false;
+                                _isBarcodeMatch = false;
+                                _usdaCandidates = [];
                                 _dishNameController.text = preset['name'] as String;
                               });
                               _runEstimation(preset['query'] as String);
@@ -517,8 +697,46 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                         ),
                       ),
                     )
-                  else if (meal?.items.isEmpty == true)
-                    Text(meal!.advice)
+                  else if (meal?.items.isEmpty == true) ...[
+                    Text(meal!.advice),
+                    const SizedBox(height: 10),
+                    if (_dishNameController.text.trim().isNotEmpty)
+                      OutlinedButton.icon(
+                        onPressed: _isSearchingUsda
+                            ? null
+                            : () => _searchUsdaOnline(_dishNameController.text),
+                        icon: _isSearchingUsda
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.public, size: 18),
+                        label: Text(
+                          _isSearchingUsda
+                              ? 'Searching USDA...'
+                              : 'Search "${_dishNameController.text.trim()}" on USDA',
+                        ),
+                      ),
+                    if (_usdaCandidates.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      for (final cand in _usdaCandidates)
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          child: ListTile(
+                            dense: true,
+                            title: Text(
+                              cand.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(cand.macroSummary),
+                            trailing: const Icon(Icons.add_circle_outline, color: Colors.teal),
+                            onTap: () => _selectUsdaResult(cand),
+                          ),
+                        ),
+                    ],
+                  ]
                   else if (meal != null && (_isFoodDetected || _dishNameController.text.isNotEmpty)) ...[
                     _buildNutritionSummaryCard(theme, meal, mult),
                     const SizedBox(height: 8),
@@ -860,29 +1078,56 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
   }
 
   Widget _buildFoodVerifiedBanner(ThemeData theme) {
+    final isBroad = _isBroadCategory && !_isBarcodeMatch;
+    final bgColor = isBroad ? Colors.amber.shade50 : Colors.green.shade50;
+    final borderColor = isBroad ? Colors.amber.shade300 : Colors.green.shade200;
+    final iconColor = isBroad ? Colors.amber.shade800 : Colors.green.shade700;
+    final titleColor = isBroad ? Colors.amber.shade900 : Colors.green.shade900;
+    final subColor = isBroad ? Colors.amber.shade800 : Colors.green.shade700;
+    final badgeBg = isBroad ? Colors.amber.shade100 : Colors.green.shade100;
+
+    final titleText = _isBarcodeMatch
+        ? 'Barcode Product: ${_dishNameController.text}'
+        : isBroad
+            ? '${_detectedCategory ?? "Category"} Detected: ${_dishNameController.text}'
+            : 'Food Recognized: ${_dishNameController.text}';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.green.shade50,
+        color: bgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.green.shade200),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
-          Icon(Icons.check_circle, color: Colors.green.shade700, size: 20),
+          Icon(
+            _isBarcodeMatch
+                ? Icons.qr_code_2
+                : isBroad
+                    ? Icons.tips_and_updates_outlined
+                    : Icons.check_circle,
+            color: iconColor,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Food Recognized: ${_dishNameController.text}',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.green.shade900),
+                  titleText,
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: titleColor),
                 ),
-                if (_detectedLabels.isNotEmpty)
+                if (isBroad)
+                  Text(
+                    'Visual estimate — tap a closer match below or edit the name if needed.',
+                    style: TextStyle(fontSize: 11, color: subColor),
+                  )
+                else if (_detectedLabels.isNotEmpty)
                   Text(
                     'Visual tags: ${_detectedLabels.take(3).join(", ")}',
-                    style: TextStyle(fontSize: 11, color: Colors.green.shade700),
+                    style: TextStyle(fontSize: 11, color: subColor),
                   ),
               ],
             ),
@@ -890,16 +1135,57 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: Colors.green.shade100,
+              color: badgeBg,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               '${(_detectionConfidence * 100).round()}% match',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green.shade800),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: titleColor),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSuggestedMatchesRow(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Closest matches — tap to switch:',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: _suggestedMatches.map((candidate) {
+              final selected = _dishNameController.text.trim().toLowerCase() ==
+                  candidate.toLowerCase();
+              return Padding(
+                padding: const EdgeInsets.only(right: 6.0),
+                child: ChoiceChip(
+                  label: Text(candidate, style: const TextStyle(fontSize: 12)),
+                  selected: selected,
+                  onSelected: (_) {
+                    setState(() {
+                      _isFoodDetected = true;
+                      _isBarcodeMatch = false;
+                      _dishNameController.text = candidate;
+                    });
+                    _runEstimation(candidate);
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 

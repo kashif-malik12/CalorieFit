@@ -1,9 +1,9 @@
 {
-  "version": "1.10.2",
-  "build_number": 18,
+  "version": "1.10.7",
+  "build_number": 23,
   "min_supported_build": 1,
   "force_update": false,
-  "release_date": "2026-11-19",
-  "release_notes": "• AI Vision Food Classifier: Integrated real-time on-device ML Vision to accurately distinguish food from non-food objects. Photos of carpets, floors, furniture, and electronics are now detected and prevented from false logging.\n• High-accuracy food recognition for meals, snacks, and beverages with instant calorie estimation\n• Front-Page Streak Challenge Module with customizable day targets (1d, 3d, 7d, 10d, 14d, 30d)\n• Visual meal photo journal & camera scanning directly from Diary",
+  "release_date": "2026-12-15",
+  "release_notes": "• Improved AI Camera Food & Produce Scanner: accurately identifies fresh produce like carrots and vegetables using visual color cues and 1-tap match chips instead of false non-food or generic meal guesses\n• Added automatic barcode detection in the camera food scanner for packaged products\n• Expanded offline nutrition library and added local database + online USDA search fallbacks",
   "play_store_url": "https://play.google.com/store/apps/details?id=com.caloriefit.app"
 }

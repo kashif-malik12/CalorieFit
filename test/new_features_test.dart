@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -470,6 +471,118 @@ void main() {
       final result = vision.classifyLabels(dishLabels);
       expect(result.isFood, isTrue);
       expect(result.detectedFoodName, contains('Meal'));
+      expect(result.isBroadCategory, isTrue);
+      expect(result.suggestedQuery, isNotNull);
+    });
+
+    test('FoodVisionService identifies carrot from Vegetable + Plant + orange color hint', () async {
+      final vision = FoodVisionService.instance;
+      final carrotLabels = [
+        ImageLabel(confidence: 0.78, label: 'Plant', index: 266),
+        ImageLabel(confidence: 0.65, label: 'Vegetable', index: 388),
+        ImageLabel(confidence: 0.55, label: 'Food', index: 184),
+        ImageLabel(confidence: 0.40, label: 'Hot dog', index: 50),
+      ];
+
+      final result = vision.classifyLabels(
+        carrotLabels,
+        colorHint: FoodColorHint.orange,
+      );
+
+      expect(result.isFood, isTrue);
+      expect(result.detectedFoodName, 'Carrot');
+      expect(result.isBroadCategory, isTrue);
+      expect(result.detectedCategory, 'Vegetable');
+      expect(result.suggestedMatches, contains('Carrot'));
+
+      final estimate = await AiNutritionEstimator.instance.estimateMeal(
+        result.suggestedQuery!,
+      );
+      expect(estimate.items, isNotEmpty);
+      expect(estimate.items.first.name, 'CARROT');
+      expect(estimate.totalCalories, closeTo(41, 0.5));
+    });
+
+    test('FoodVisionService avoids substring collisions for compound food names', () {
+      final vision = FoodVisionService.instance;
+
+      final hotDog = vision.classifyLabels([
+        ImageLabel(confidence: 0.88, label: 'Hot dog', index: 50),
+        ImageLabel(confidence: 0.72, label: 'Fast food', index: 48),
+      ]);
+      expect(hotDog.isFood, isTrue);
+      expect(hotDog.detectedFoodName, 'Hot Dog');
+
+      final pineapple = vision.classifyLabels([
+        ImageLabel(confidence: 0.90, label: 'Pineapple', index: 1),
+      ]);
+      expect(pineapple.isFood, isTrue);
+      expect(pineapple.detectedFoodName, 'Fresh Pineapple');
+
+      final cheesecake = vision.classifyLabels([
+        ImageLabel(confidence: 0.89, label: 'Cheesecake', index: 2),
+      ]);
+      expect(cheesecake.isFood, isTrue);
+      expect(cheesecake.detectedFoodName, 'Cheesecake');
+
+      final eggplant = vision.classifyLabels([
+        ImageLabel(confidence: 0.87, label: 'Eggplant', index: 3),
+      ]);
+      expect(eggplant.isFood, isTrue);
+      expect(eggplant.detectedFoodName, 'Eggplant');
+
+      final orangeJuice = vision.classifyLabels([
+        ImageLabel(confidence: 0.86, label: 'Orange juice', index: 4),
+      ]);
+      expect(orangeJuice.isFood, isTrue);
+      expect(orangeJuice.detectedFoodName, 'Fresh Orange Juice');
+    });
+
+    test('FoodVisionService.classifyRgbaCenterColor detects orange carrot center on white background', () {
+      const w = 16;
+      const h = 16;
+      final rgba = Uint8List(w * h * 4);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final i = (y * w + x) * 4;
+          final inCenter = x >= 4 && x < 12 && y >= 4 && y < 12;
+          if (inCenter) {
+            rgba[i] = 240;
+            rgba[i + 1] = 115;
+            rgba[i + 2] = 20;
+            rgba[i + 3] = 255;
+          } else {
+            rgba[i] = 245;
+            rgba[i + 1] = 245;
+            rgba[i + 2] = 245;
+            rgba[i + 3] = 255;
+          }
+        }
+      }
+
+      expect(
+        FoodVisionService.classifyRgbaCenterColor(rgba, w, h),
+        FoodColorHint.orange,
+      );
+    });
+
+    test('AiNutritionEstimator supports produce and ML Kit food labels', () async {
+      final estimator = AiNutritionEstimator.instance;
+      final carrot = await estimator.estimateMeal('150g carrot');
+      expect(carrot.items.single.name, 'CARROT');
+      expect(carrot.totalCalories, closeTo(61.5, 0.2));
+
+      final frCarrot = await estimator.estimateMeal('2 carottes');
+      expect(frCarrot.items.single.name, '2 CARROT');
+      expect(frCarrot.totalCalories, closeTo(82, 0.5));
+
+      final tomato = await estimator.estimateMeal('100g tomato');
+      expect(tomato.items.single.name, 'TOMATO');
+      expect(tomato.totalCalories, closeTo(18, 0.2));
+
+      final hotDog = await estimator.estimateMeal('hot dog');
+      expect(hotDog.items.single.name, 'HOT DOG');
+      expect(hotDog.totalCalories, closeTo(290, 0.5));
     });
   });
 }
