@@ -1,0 +1,16 @@
+CalorieFit produce classifier
+
+This model adapts OpenAI CLIP using the quantized Xenova export.
+https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523
+See LICENSE-CLIP.txt for the MIT license.
+
+Training images used to fit the classifier head came from the Grocery Store Dataset,
+copyright 2019 Marcus Klasson. See LICENSE-GroceryStore.txt for the MIT license.
+https://github.com/marcusklasson/GroceryStoreDataset
+
+Training also used the Fruits-360 dataset by Mihai Oltean under CC BY-SA 4.0.
+https://github.com/fruits-360/fruits-360-100x100
+https://creativecommons.org/licenses/by-sa/4.0/
+The images were cropped, resized and transformed into numerical features.
+The resulting CalorieFit produce classifier asset is licensed under CC BY-SA 4.0
+with the upstream MIT notices preserved. No source dataset images are bundled.

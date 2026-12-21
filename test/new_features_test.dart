@@ -1,4 +1,6 @@
-import 'dart:typed_data';
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,7 +13,6 @@ import 'package:calorie_fit/services/health_sync_service.dart';
 import 'package:calorie_fit/services/app_localization.dart';
 import 'package:calorie_fit/screens/onboarding_wizard_screen.dart';
 import 'package:calorie_fit/services/grocery_list_service.dart';
-import 'package:calorie_fit/services/health_export_service.dart';
 import 'package:calorie_fit/services/privacy_lock_service.dart';
 import 'package:calorie_fit/services/gamification_service.dart';
 import 'package:calorie_fit/services/app_update_service.dart';
@@ -475,32 +476,37 @@ void main() {
       expect(result.suggestedQuery, isNotNull);
     });
 
-    test('FoodVisionService identifies carrot from Vegetable + Plant + orange color hint', () async {
-      final vision = FoodVisionService.instance;
-      final carrotLabels = [
-        ImageLabel(confidence: 0.78, label: 'Plant', index: 266),
-        ImageLabel(confidence: 0.65, label: 'Vegetable', index: 388),
-        ImageLabel(confidence: 0.55, label: 'Food', index: 184),
-        ImageLabel(confidence: 0.40, label: 'Hot dog', index: 50),
-      ];
+    test('Category labels never choose produce or nutrition from colour', () {
+      for (final tag in ['Vegetable', 'Fruit', 'Produce']) {
+        final result = FoodVisionService.instance.classifyLabels([
+          ImageLabel(confidence: .91, label: tag, index: 1),
+          ImageLabel(confidence: .55, label: 'Food', index: 2),
+          ImageLabel(confidence: .39, label: 'Hot dog', index: 3),
+        ]);
+        expect(result.isBroadCategory, isTrue);
+        expect(result.detectedFoodName, isNull);
+        expect(result.suggestedQuery, isNull);
+      }
+    });
 
-      final result = vision.classifyLabels(
-        carrotLabels,
-        colorHint: FoodColorHint.orange,
-      );
-
-      expect(result.isFood, isTrue);
-      expect(result.detectedFoodName, 'Carrot');
+    test('Android produce suggestions wait for selection', () async {
+      const channel = MethodChannel('com.caloriefit.app/produce');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+      const names = ['Papaya', 'Mango', 'Kiwi', 'Pear'];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'predict');
+        return names;
+      });
+      final result = await FoodVisionService.instance.analyzeImageFile(File('pubspec.yaml'));
+      expect(result.suggestedMatches, names);
       expect(result.isBroadCategory, isTrue);
-      expect(result.detectedCategory, 'Vegetable');
-      expect(result.suggestedMatches, contains('Carrot'));
-
-      final estimate = await AiNutritionEstimator.instance.estimateMeal(
-        result.suggestedQuery!,
-      );
-      expect(estimate.items, isNotEmpty);
-      expect(estimate.items.first.name, 'CARROT');
-      expect(estimate.totalCalories, closeTo(41, 0.5));
+      expect(result.detectedFoodName, isNull);
+      expect(result.suggestedQuery, isNull);
     });
 
     test('FoodVisionService avoids substring collisions for compound food names', () {
@@ -538,32 +544,13 @@ void main() {
       expect(orangeJuice.detectedFoodName, 'Fresh Orange Juice');
     });
 
-    test('FoodVisionService.classifyRgbaCenterColor detects orange carrot center on white background', () {
-      const w = 16;
-      const h = 16;
-      final rgba = Uint8List(w * h * 4);
-      for (var y = 0; y < h; y++) {
-        for (var x = 0; x < w; x++) {
-          final i = (y * w + x) * 4;
-          final inCenter = x >= 4 && x < 12 && y >= 4 && y < 12;
-          if (inCenter) {
-            rgba[i] = 240;
-            rgba[i + 1] = 115;
-            rgba[i + 2] = 20;
-            rgba[i + 3] = 255;
-          } else {
-            rgba[i] = 245;
-            rgba[i + 1] = 245;
-            rgba[i + 2] = 245;
-            rgba[i + 3] = 255;
-          }
-        }
+    test('Every produce model suggestion has an offline nutrition entry', () async {
+      final names = File('android/app/src/main/assets/produce.txt').readAsLinesSync();
+      for (final name in names.where((name) => name != '-')) {
+        final meal = await AiNutritionEstimator.instance.estimateMeal('100g $name');
+        expect(meal.items.single.name, name.toUpperCase(), reason: name);
+        expect(meal.items.single.estimatedGrams, 100, reason: name);
       }
-
-      expect(
-        FoodVisionService.classifyRgbaCenterColor(rgba, w, h),
-        FoodColorHint.orange,
-      );
     });
 
     test('AiNutritionEstimator supports produce and ML Kit food labels', () async {

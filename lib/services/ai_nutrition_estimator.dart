@@ -1,7 +1,3 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
-
 class AiMealItem {
   final String name;
   final double estimatedGrams;
@@ -168,6 +164,29 @@ class AiNutritionEstimator {
     'waffle': {'cal_per_unit': 218, 'p': 5.9, 'c': 25.0, 'f': 10.6, 'wt': 75},
     'cereal': {'cal_per_unit': 150, 'p': 3.0, 'c': 32.0, 'f': 1.5, 'wt': 40},
     'smoothie': {'cal_per_unit': 210, 'p': 6.0, 'c': 42.0, 'f': 2.0, 'wt': 300},
+    // Approximate raw edible portions per 100 g.
+    'plum': {'cal_per_unit': 46, 'p': 0.7, 'c': 11.4, 'f': 0.3, 'wt': 100},
+    'nectarine': {'cal_per_unit': 44, 'p': 1.1, 'c': 10.6, 'f': 0.3, 'wt': 100},
+    'mandarin': {'cal_per_unit': 53, 'p': 0.8, 'c': 13.3, 'f': 0.3, 'wt': 100},
+    'papaya': {'cal_per_unit': 43, 'p': 0.5, 'c': 10.8, 'f': 0.3, 'wt': 100},
+    'melon': {'cal_per_unit': 34, 'p': 0.8, 'c': 8.2, 'f': 0.2, 'wt': 100},
+    'lime': {'cal_per_unit': 30, 'p': 0.7, 'c': 10.5, 'f': 0.2, 'wt': 100},
+    'grapefruit': {'cal_per_unit': 42, 'p': 0.8, 'c': 10.7, 'f': 0.1, 'wt': 100},
+    'raspberry': {'cal_per_unit': 52, 'p': 1.2, 'c': 11.9, 'f': 0.7, 'wt': 100},
+    'cherry': {'cal_per_unit': 63, 'p': 1.1, 'c': 16, 'f': 0.2, 'wt': 100},
+    'coconut': {'cal_per_unit': 354, 'p': 3.3, 'c': 15.2, 'f': 33.5, 'wt': 100},
+    'passion fruit': {'cal_per_unit': 97, 'p': 2.2, 'c': 23.4, 'f': 0.7, 'wt': 100},
+    'fig': {'cal_per_unit': 74, 'p': 0.8, 'c': 19.2, 'f': 0.3, 'wt': 100},
+    'dragon fruit': {'cal_per_unit': 57, 'p': 0.4, 'c': 15.2, 'f': 0.1, 'wt': 100},
+    'garlic': {'cal_per_unit': 149, 'p': 6.4, 'c': 33.1, 'f': 0.5, 'wt': 100},
+    'asparagus': {'cal_per_unit': 20, 'p': 2.2, 'c': 3.9, 'f': 0.1, 'wt': 100},
+    'radish': {'cal_per_unit': 16, 'p': 0.7, 'c': 3.4, 'f': 0.1, 'wt': 100},
+    'green beans': {'cal_per_unit': 31, 'p': 1.8, 'c': 7, 'f': 0.2, 'wt': 100},
+    'pumpkin': {'cal_per_unit': 26, 'p': 1, 'c': 6.5, 'f': 0.1, 'wt': 100},
+    'peas': {'cal_per_unit': 81, 'p': 5.4, 'c': 14.5, 'f': 0.4, 'wt': 100},
+    'beetroot': {'cal_per_unit': 43, 'p': 1.6, 'c': 9.6, 'f': 0.2, 'wt': 100},
+    'leek': {'cal_per_unit': 61, 'p': 1.5, 'c': 14.2, 'f': 0.3, 'wt': 100},
+    'ginger': {'cal_per_unit': 80, 'p': 1.8, 'c': 17.8, 'f': 0.8, 'wt': 100},
     'orange': {'cal_per_unit': 62, 'p': 1.2, 'c': 15.4, 'f': 0.2, 'wt': 130},
     'berries': {'cal_per_unit': 60, 'p': 1.0, 'c': 14.0, 'f': 0.5, 'wt': 100},
     'strawberry': {'cal_per_unit': 32, 'p': 0.7, 'c': 7.7, 'f': 0.3, 'wt': 100},
@@ -283,6 +302,8 @@ class AiNutritionEstimator {
       'avocats?': 'avocado',
       'lait': 'milk',
       'pain': 'bread',
+      'mandarin oranges?|mandarines?|clementines?|tangerines?': 'mandarin',
+      'papayes?': 'papaya',
       'carottes?': 'carrot',
       'tomates?': 'tomato',
       'concombres?': 'cucumber',

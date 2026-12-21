@@ -135,7 +135,7 @@ if __name__ == "__main__":
         </div>
         <div class="box">
           <strong>🖼️ Profile Picture to Use:</strong><br>
-          <span class="path">E:\\Dev Projects\\CalorieFit\\output\\play_store\\play-icon-512.png</span>
+          <span class="path">F:\\Dev Projects\\other\\CalorieFit\\output\\play_store\\play-icon-512.png</span>
         </div>
         """
         send_custom_action_email(
@@ -152,7 +152,7 @@ if __name__ == "__main__":
         <div class="box" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
           <strong>🎉 Your automated video is ready on your PC!</strong><br><br>
           • <strong>File Location:</strong><br>
-          <span class="path">E:\\Dev Projects\\CalorieFit\\output\\videos\\CalorieFit_TikTok_Short_1.mp4</span><br><br>
+          <span class="path">F:\\Dev Projects\\other\\CalorieFit\\output\\videos\\CalorieFit_TikTok_Short_1.mp4</span><br><br>
           • <strong>Format:</strong> 1080x1920 Vertical (9:16) with Neural AI Voiceover & Mockups<br>
           • <strong>Length:</strong> 28 seconds (Ideal for TikTok / Shorts / Reels)
         </div>
@@ -179,11 +179,11 @@ if __name__ == "__main__":
         <div class="box">
           <strong>📁 Ready Assets on Your Computer:</strong><br>
           • <strong>Cover Photo (1024x500):</strong><br>
-            <span class="path">E:\\Dev Projects\\CalorieFit\\output\\play_store\\feature-graphic-1024x500.png</span><br><br>
+            <span class="path">F:\\Dev Projects\\other\\CalorieFit\\output\\play_store\\feature-graphic-1024x500.png</span><br><br>
           • <strong>App Icon (512x512):</strong><br>
-            <span class="path">E:\\Dev Projects\\CalorieFit\\output\\play_store\\play-icon-512.png</span><br><br>
+            <span class="path">F:\\Dev Projects\\other\\CalorieFit\\output\\play_store\\play-icon-512.png</span><br><br>
           • <strong>Phone Screenshots:</strong><br>
-            <span class="path">E:\\Dev Projects\\CalorieFit\\assets\\branding\\screenshots\\</span>
+            <span class="path">F:\\Dev Projects\\other\\CalorieFit\\assets\\branding\\screenshots\\</span>
         </div>
         <div class="box" style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e;">
           <strong>⚡ 2-Minute Steps:</strong><br>

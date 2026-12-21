@@ -367,6 +367,8 @@ def post_to_buffer(video_info, video_public_url):
 
     results = []
     for label, service, channel_id in BUFFER_CHANNELS:
+        if not campaigns_enabled():
+            break
         if not channel_id:
             continue
 
@@ -634,6 +636,8 @@ def send_post_email(item, video_info=None, buffer_results=None):
     }
 
     try:
+        if not campaigns_enabled():
+            return False
         res = requests.post("https://api.resend.com/emails", headers=headers, json=payload, timeout=15)
         print(f"Dispatched Day {item['day']} ({item['target']}) -> Status {res.status_code}")
         if res.status_code not in (200, 201):
@@ -643,7 +647,21 @@ def send_post_email(item, video_info=None, buffer_results=None):
         print(f"Failed to send email: {e}")
         return False
 
+CAMPAIGN_SWITCH = ROOT_DIR / "marketing" / ".campaign" / "enabled"
+
+
+def campaigns_enabled():
+    # Missing, unreadable or malformed state must never start a campaign.
+    try:
+        return CAMPAIGN_SWITCH.read_bytes() == b"1"
+    except OSError:
+        return False
+
+
 def run_next(force=False):
+    if not campaigns_enabled():
+        print("CalorieFit campaigns paused in Superi.")
+        return
     today_str = str(date.today())
     state = load_state()
     
@@ -672,10 +690,12 @@ def run_next(force=False):
             "caption": "Tired of $80/year diet app paywalls 🤦‍♂️ Built an offline-first tracker with zero ads, free barcode scanning & fasting timers. Link in bio! #myfitnesspal #calorietracker #cico #fitnessjourney #loseweight #indiedev",
         }
 
+    if not campaigns_enabled():
+        return
     video_public_url = sync_video_to_github_pages(video_info["name"])
     buffer_results = post_to_buffer(video_info, video_public_url)
 
-    success = send_post_email(item, video_info=video_info, buffer_results=buffer_results)
+    success = campaigns_enabled() and send_post_email(item, video_info=video_info, buffer_results=buffer_results)
     if success or any(r.get("success") for r in buffer_results):
         state["last_day_sent"] = current_day
         state["last_sent_date"] = today_str

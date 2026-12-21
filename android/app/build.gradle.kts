@@ -25,6 +25,7 @@ if (isReleaseBuild && !keystorePropertiesFile.exists()) {
 }
 
 android {
+    androidResources { noCompress += "onnx" }
     namespace = "com.caloriefit.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -72,5 +73,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

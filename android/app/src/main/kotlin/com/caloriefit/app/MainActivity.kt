@@ -12,8 +12,29 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private val produce by lazy { ProduceClassifier(applicationContext) }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        produce.close()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "com.caloriefit.app/produce",
+            io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
+            .setMethodCallHandler { call, result ->
+                if (call.method != "predict") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    result.success(produce.predict(requireNotNull(call.argument<String>("path"))))
+                } catch (_: Exception) {
+                    result.error("produce_failed", "Unable to classify this photo.", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.caloriefit.app/barcode")
             .setMethodCallHandler { call, result ->
                 if (call.method == "readPhoto") {

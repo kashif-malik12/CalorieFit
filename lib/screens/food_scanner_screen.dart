@@ -156,6 +156,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       if (picked != null) {
         final revision = ++_estimateRevision;
         setState(() {
+          _dishNameController.clear();
           _capturedImage = picked;
           _isAnalyzing = true;
           _hasScanned = true;
@@ -205,7 +206,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
 
           if (visionResult.isFood) {
             _isFoodDetected = true;
-            _dishNameController.text = visionResult.detectedFoodName ?? 'Food Item';
+            _dishNameController.text = visionResult.isBroadCategory ? '' : visionResult.detectedFoodName ?? '';
           } else {
             _isFoodDetected = false;
             _nonFoodCategory = visionResult.nonFoodCategory ?? 'Non-Food Item';
@@ -214,7 +215,8 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           }
         });
 
-        if (visionResult.isFood && visionResult.detectedFoodName != null) {
+        if (visionResult.isFood && !visionResult.isBroadCategory &&
+            visionResult.detectedFoodName != null) {
           await _runEstimation(visionResult.suggestedQuery ?? visionResult.detectedFoodName!);
         }
       }
@@ -564,7 +566,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                             _usdaCandidates = [];
                           }),
                           decoration: InputDecoration(
-                            labelText: _isFoodDetected ? 'Identified Food / Dish' : 'Enter or Refine Food Name',
+                            labelText: _isFoodDetected && !_isBroadCategory ? 'Identified Food / Dish' : 'Enter or Refine Food Name',
                             hintText: 'e.g. Chicken Caesar Salad, Pizza, Apple...',
                             prefixIcon: Icon(
                               _isFoodDetected ? Icons.restaurant : Icons.search,
@@ -1089,7 +1091,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
     final titleText = _isBarcodeMatch
         ? 'Barcode Product: ${_dishNameController.text}'
         : isBroad
-            ? '${_detectedCategory ?? "Category"} Detected: ${_dishNameController.text}'
+            ? (_dishNameController.text.isEmpty
+                ? 'Which food is this?'
+                : 'Your selection: ${_dishNameController.text}')
             : 'Food Recognized: ${_dishNameController.text}';
 
     return Container(
@@ -1121,7 +1125,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                 ),
                 if (isBroad)
                   Text(
-                    'Visual estimate — tap a closer match below or edit the name if needed.',
+                    _suggestedMatches.isEmpty
+                        ? 'Enter the food name below to estimate nutrition.'
+                        : 'Choose a suggestion or type the food name below.',
                     style: TextStyle(fontSize: 11, color: subColor),
                   )
                 else if (_detectedLabels.isNotEmpty)
@@ -1132,7 +1138,8 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
               ],
             ),
           ),
-          Container(
+          if (!isBroad)
+            Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: badgeBg,
@@ -1153,7 +1160,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Closest matches — tap to switch:',
+          'Suggestions — tap to estimate nutrition',
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
@@ -1161,29 +1168,28 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           ),
         ),
         const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: _suggestedMatches.map((candidate) {
-              final selected = _dishNameController.text.trim().toLowerCase() ==
-                  candidate.toLowerCase();
-              return Padding(
-                padding: const EdgeInsets.only(right: 6.0),
-                child: ChoiceChip(
-                  label: Text(candidate, style: const TextStyle(fontSize: 12)),
-                  selected: selected,
-                  onSelected: (_) {
-                    setState(() {
-                      _isFoodDetected = true;
-                      _isBarcodeMatch = false;
-                      _dishNameController.text = candidate;
-                    });
-                    _runEstimation(candidate);
-                  },
-                ),
-              );
-            }).toList(),
-          ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: _suggestedMatches.map((candidate) {
+            final selected = _dishNameController.text.trim().toLowerCase() ==
+                candidate.toLowerCase();
+            return ChoiceChip(
+              label: Text(candidate, style: const TextStyle(fontSize: 12)),
+              selected: selected,
+              onSelected: (_) {
+                setState(() {
+                  _isFoodDetected = true;
+                  _isBarcodeMatch = false;
+                  _dishNameController.text = candidate;
+                });
+                final query = _detectedCategory == 'Produce'
+                    ? '100g $candidate'
+                    : candidate;
+                _runEstimation(query);
+              },
+            );
+          }).toList(),
         ),
       ],
     );
@@ -1207,7 +1213,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
           ),
           const SizedBox(height: 4),
           const Text(
-            'Capture a clear photo of your dish, snack, or drink. Our AI Vision will identify the food and calculate nutrition.',
+            'Center the food in a clear photo. Choose a suggested match or enter the food name to estimate nutrition.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: Colors.black54),
           ),

@@ -1,18 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
-
-/// Dominant color bucket of the food subject inside the scanner reticle.
-enum FoodColorHint {
-  unknown,
-  red,
-  orange,
-  yellow,
-  green,
-  bluePurple,
-}
 
 /// Structured result from food vision analysis
 class FoodVisionResult {
@@ -186,6 +176,11 @@ class FoodVisionService {
     'tomato': _SpecificFoodMapping('Fresh Tomatoes', '100g tomato'),
     'potato': _SpecificFoodMapping('Baked Potato', 'potato'),
     'banana': _SpecificFoodMapping('Fresh Banana', 'banana'),
+    'mandarin orange': _SpecificFoodMapping('Mandarin', '100g mandarin'),
+    'mandarin': _SpecificFoodMapping('Mandarin', '100g mandarin'),
+    'tangerine': _SpecificFoodMapping('Mandarin', '100g mandarin'),
+    'clementine': _SpecificFoodMapping('Mandarin', '100g mandarin'),
+    'papaya': _SpecificFoodMapping('Papaya', '100g papaya'),
     'orange': _SpecificFoodMapping('Fresh Orange', 'orange'),
     'cereal': _SpecificFoodMapping('Breakfast Cereal with Milk', 'cereal and milk'),
     'waffle': _SpecificFoodMapping('Belgian Waffle', 'waffle'),
@@ -270,15 +265,29 @@ class FoodVisionService {
   static final List<String> _kSortedGeneralKeys = _kGeneralFoodCategories.toList()
     ..sort((a, b) => b.length.compareTo(a.length));
 
-  /// Analyzes an image file using on-device ML Kit image labeling.
-  /// If [labelsOverride] is provided (useful for tests), it bypasses ML Kit channel invocation.
+  static const _produce = MethodChannel('com.caloriefit.app/produce');
+
+  /// The food model ranks candidates. Only the user chooses the item to log.
   Future<FoodVisionResult> analyzeImageFile(
     File imageFile, {
     List<ImageLabel>? labelsOverride,
-    FoodColorHint? colorHintOverride,
   }) async {
-    if (!imageFile.existsSync() && labelsOverride == null) {
-      return FoodVisionResult.unclear();
+    if (labelsOverride == null) {
+      if (!imageFile.existsSync()) return FoodVisionResult.unclear();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final choices = await _produce.invokeListMethod<String>(
+            'predict', {'path': imageFile.path},
+          );
+          if (choices != null && choices.isNotEmpty) {
+            return _produceChoices(choices);
+          }
+        } on PlatformException {
+          debugPrint('Produce model unavailable. Using general image labels.');
+        } on MissingPluginException {
+          debugPrint('Produce model not installed.');
+        }
+      }
     }
 
     List<ImageLabel> labels = [];
@@ -302,16 +311,18 @@ class FoodVisionService {
       }
     }
 
-    FoodColorHint colorHint = colorHintOverride ?? FoodColorHint.unknown;
-    if (colorHintOverride == null && imageFile.existsSync()) {
-      final preliminary = classifyLabels(labels);
-      if (preliminary.isFood && preliminary.isBroadCategory) {
-        colorHint = await _detectColorHint(imageFile);
-      }
-    }
-
-    return classifyLabels(labels, colorHint: colorHint);
+    return classifyLabels(labels);
   }
+
+  FoodVisionResult _produceChoices(List<String> choices) => FoodVisionResult(
+    isFood: true,
+    confidence: 0,
+    allLabels: choices,
+    message: 'Select the fruit or vegetable, or enter its name.',
+    isBroadCategory: true,
+    detectedCategory: 'Produce',
+    suggestedMatches: choices,
+  );
 
   static bool _matchesKeyword(String text, String keyword) {
     if (text == keyword) return true;
@@ -329,10 +340,7 @@ class FoodVisionService {
   }
 
   /// Classifies detected image labels into Food vs Non-Food with specific naming.
-  FoodVisionResult classifyLabels(
-    List<ImageLabel> labels, {
-    FoodColorHint colorHint = FoodColorHint.unknown,
-  }) {
+  FoodVisionResult classifyLabels(List<ImageLabel> labels) {
     if (labels.isEmpty) {
       return FoodVisionResult.unclear();
     }
@@ -436,7 +444,6 @@ class FoodVisionService {
         allTextLabels: allTextLabels,
         bestGeneralFood: bestGeneralFood,
         bestGeneralKey: bestGeneralKey ?? 'food',
-        colorHint: colorHint,
       );
     }
 
@@ -460,7 +467,6 @@ class FoodVisionService {
     required List<String> allTextLabels,
     required ImageLabel bestGeneralFood,
     required String bestGeneralKey,
-    required FoodColorHint colorHint,
   }) {
     final lowerLabels = labels.map((l) => l.label.trim().toLowerCase()).toList();
     final hasVegetable = lowerLabels.any((l) => _matchesKeyword(l, 'vegetable'));
@@ -472,55 +478,8 @@ class FoodVisionService {
           _matchesKeyword(l, 'alcohol'),
     );
 
-    if (hasVegetable &&
-        (bestGeneralKey == 'vegetable' ||
-            bestGeneralKey == 'produce' ||
-            bestGeneralKey == 'food' ||
-            bestGeneralKey == 'ingredient')) {
-      return _vegetableResultForColor(
-        confidence: bestGeneralFood.confidence,
-        allTextLabels: allTextLabels,
-        colorHint: colorHint,
-      );
-    }
-
-    if (hasFruit &&
-        (bestGeneralKey == 'fruit' ||
-            bestGeneralKey == 'produce' ||
-            bestGeneralKey == 'food' ||
-            bestGeneralKey == 'ingredient')) {
-      return _fruitResultForColor(
-        confidence: bestGeneralFood.confidence,
-        allTextLabels: allTextLabels,
-        colorHint: colorHint,
-      );
-    }
-
-    if (bestGeneralKey == 'produce') {
-      if (colorHint == FoodColorHint.orange) {
-        return _vegetableResultForColor(
-          confidence: bestGeneralFood.confidence,
-          allTextLabels: allTextLabels,
-          colorHint: colorHint,
-        );
-      }
-      return FoodVisionResult.food(
-        foodName: 'Fresh Produce',
-        confidence: bestGeneralFood.confidence,
-        labels: allTextLabels,
-        query: '100g mixed vegetables',
-        isBroadCategory: true,
-        detectedCategory: 'Produce',
-        suggestedMatches: const [
-          'Carrot',
-          'Apple',
-          'Banana',
-          'Tomato',
-          'Broccoli',
-          'Cucumber',
-          'Orange',
-        ],
-      );
+    if (hasVegetable || hasFruit || bestGeneralKey == 'produce') {
+      return _produceChoices(const []);
     }
 
     if (hasDrink &&
@@ -563,346 +522,6 @@ class FoodVisionService {
         'Scrambled Eggs',
       ],
     );
-  }
-
-  FoodVisionResult _vegetableResultForColor({
-    required double confidence,
-    required List<String> allTextLabels,
-    required FoodColorHint colorHint,
-  }) {
-    switch (colorHint) {
-      case FoodColorHint.orange:
-        return FoodVisionResult.food(
-          foodName: 'Carrot',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g carrot',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Carrot',
-            'Sweet Potato',
-            'Bell Pepper',
-            'Tomato',
-            'Broccoli',
-            'Cucumber',
-            'Potato',
-          ],
-        );
-      case FoodColorHint.green:
-        return FoodVisionResult.food(
-          foodName: 'Broccoli',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g broccoli',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Broccoli',
-            'Cucumber',
-            'Spinach',
-            'Avocado',
-            'Lettuce',
-            'Carrot',
-            'Tomato',
-          ],
-        );
-      case FoodColorHint.red:
-        return FoodVisionResult.food(
-          foodName: 'Tomato',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g tomato',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Tomato',
-            'Bell Pepper',
-            'Carrot',
-            'Potato',
-            'Broccoli',
-            'Cucumber',
-          ],
-        );
-      case FoodColorHint.yellow:
-        return FoodVisionResult.food(
-          foodName: 'Sweet Corn',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g corn',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Corn',
-            'Potato',
-            'Bell Pepper',
-            'Carrot',
-            'Broccoli',
-          ],
-        );
-      case FoodColorHint.bluePurple:
-        return FoodVisionResult.food(
-          foodName: 'Eggplant',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g eggplant',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Eggplant',
-            'Onion',
-            'Cabbage',
-            'Carrot',
-            'Broccoli',
-          ],
-        );
-      case FoodColorHint.unknown:
-        return FoodVisionResult.food(
-          foodName: 'Fresh Vegetable',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g mixed vegetables',
-          isBroadCategory: true,
-          detectedCategory: 'Vegetable',
-          suggestedMatches: const [
-            'Carrot',
-            'Broccoli',
-            'Tomato',
-            'Cucumber',
-            'Potato',
-            'Sweet Potato',
-            'Spinach',
-            'Onion',
-          ],
-        );
-    }
-  }
-
-  FoodVisionResult _fruitResultForColor({
-    required double confidence,
-    required List<String> allTextLabels,
-    required FoodColorHint colorHint,
-  }) {
-    switch (colorHint) {
-      case FoodColorHint.orange:
-        return FoodVisionResult.food(
-          foodName: 'Orange',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g orange',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Orange',
-            'Mango',
-            'Apple',
-            'Banana',
-            'Strawberry',
-            'Pineapple',
-          ],
-        );
-      case FoodColorHint.yellow:
-        return FoodVisionResult.food(
-          foodName: 'Banana',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g banana',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Banana',
-            'Pineapple',
-            'Lemon',
-            'Mango',
-            'Apple',
-            'Orange',
-          ],
-        );
-      case FoodColorHint.red:
-        return FoodVisionResult.food(
-          foodName: 'Apple',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g apple',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Apple',
-            'Strawberry',
-            'Watermelon',
-            'Orange',
-            'Tomato',
-          ],
-        );
-      case FoodColorHint.green:
-        return FoodVisionResult.food(
-          foodName: 'Avocado',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g avocado',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Avocado',
-            'Apple',
-            'Kiwi',
-            'Pear',
-            'Banana',
-          ],
-        );
-      case FoodColorHint.bluePurple:
-        return FoodVisionResult.food(
-          foodName: 'Blueberry',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g blueberry',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Blueberry',
-            'Grapes',
-            'Apple',
-            'Strawberry',
-            'Banana',
-          ],
-        );
-      case FoodColorHint.unknown:
-        return FoodVisionResult.food(
-          foodName: 'Fresh Fruit',
-          confidence: confidence,
-          labels: allTextLabels,
-          query: '100g fruit',
-          isBroadCategory: true,
-          detectedCategory: 'Fruit',
-          suggestedMatches: const [
-            'Apple',
-            'Banana',
-            'Orange',
-            'Strawberry',
-            'Blueberry',
-            'Mango',
-            'Watermelon',
-            'Avocado',
-          ],
-        );
-    }
-  }
-
-  /// Samples the center reticle area of [imageFile] to infer the subject's dominant
-  /// color family when ML Kit returns only a broad category (Vegetable / Fruit).
-  Future<FoodColorHint> _detectColorHint(File imageFile) async {
-    ui.Codec? codec;
-    ui.Image? image;
-    try {
-      final bytes = await imageFile.readAsBytes();
-      codec = await ui
-          .instantiateImageCodec(bytes, targetWidth: 64, targetHeight: 64)
-          .timeout(const Duration(seconds: 2));
-      final frame = await codec.getNextFrame().timeout(const Duration(seconds: 2));
-      image = frame.image;
-      final data = await image
-          .toByteData(format: ui.ImageByteFormat.rawRgba)
-          .timeout(const Duration(seconds: 2));
-      if (data == null) return FoodColorHint.unknown;
-
-      return classifyRgbaCenterColor(
-        data.buffer.asUint8List(),
-        image.width,
-        image.height,
-      );
-    } catch (_) {
-      return FoodColorHint.unknown;
-    } finally {
-      image?.dispose();
-      codec?.dispose();
-    }
-  }
-
-  /// Pure-Dart center-crop RGBA color classifier (exposed for unit testing).
-  @visibleForTesting
-  static FoodColorHint classifyRgbaCenterColor(
-    Uint8List rgba,
-    int width,
-    int height,
-  ) {
-    if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
-      return FoodColorHint.unknown;
-    }
-
-    final startX = (width * 0.25).floor();
-    final endX = (width * 0.75).ceil();
-    final startY = (height * 0.25).floor();
-    final endY = (height * 0.75).ceil();
-
-    final counts = <FoodColorHint, int>{
-      FoodColorHint.red: 0,
-      FoodColorHint.orange: 0,
-      FoodColorHint.yellow: 0,
-      FoodColorHint.green: 0,
-      FoodColorHint.bluePurple: 0,
-    };
-
-    var sampled = 0;
-    var colorful = 0;
-
-    for (var y = startY; y < endY; y++) {
-      for (var x = startX; x < endX; x++) {
-        sampled++;
-        final offset = (y * width + x) * 4;
-        final r = rgba[offset] / 255.0;
-        final g = rgba[offset + 1] / 255.0;
-        final b = rgba[offset + 2] / 255.0;
-
-        final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-        final delta = maxC - minC;
-        if (maxC < 0.18 || delta < 0.12) continue;
-
-        final saturation = delta / maxC;
-        if (saturation < 0.28) continue;
-
-        double hue;
-        if (maxC == r) {
-          hue = 60.0 * (((g - b) / delta) % 6.0);
-        } else if (maxC == g) {
-          hue = 60.0 * (((b - r) / delta) + 2.0);
-        } else {
-          hue = 60.0 * (((r - g) / delta) + 4.0);
-        }
-        if (hue < 0) hue += 360.0;
-
-        colorful++;
-        if (hue < 12 || hue >= 340) {
-          counts[FoodColorHint.red] = counts[FoodColorHint.red]! + 1;
-        } else if (hue < 42) {
-          counts[FoodColorHint.orange] = counts[FoodColorHint.orange]! + 1;
-        } else if (hue < 72) {
-          counts[FoodColorHint.yellow] = counts[FoodColorHint.yellow]! + 1;
-        } else if (hue < 168) {
-          counts[FoodColorHint.green] = counts[FoodColorHint.green]! + 1;
-        } else if (hue >= 200 && hue < 320) {
-          counts[FoodColorHint.bluePurple] = counts[FoodColorHint.bluePurple]! + 1;
-        }
-      }
-    }
-
-    if (sampled == 0 || colorful < 12 || (colorful / sampled) < 0.10) {
-      return FoodColorHint.unknown;
-    }
-
-    FoodColorHint? winner;
-    var bestCount = 0;
-    for (final entry in counts.entries) {
-      if (entry.value > bestCount) {
-        bestCount = entry.value;
-        winner = entry.key;
-      }
-    }
-
-    if (winner == null || bestCount < colorful * 0.35) {
-      return FoodColorHint.unknown;
-    }
-    return winner;
   }
 
   String _formatEntityName(String raw) {
