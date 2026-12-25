@@ -10,7 +10,7 @@ CalorieFit is an Android food diary for people who want to log meals, track macr
 2. Reuse meals, check calories and macros, review fasting history and manually record activity. Recipes can inform shopping lists. A widget or reminder can help users return without opening a new account.
 3. Review trends, export a CSV or diary summary and choose whether to create a backup. Keep local restore separate from optional remote transfer.
 
-**Current build limitation** — The PC source at 1.10.8+24 displays a manual activity screen in place of Health Connect synchronization. The landing page still advertises sync. Reconcile the public claim with a tested Android release before promoting it.
+**Current build (1.10.9+25, 2026-12-25)** — Added parallel photo food scanner (barcode, produce, image labeling), offline Nutrition-Label OCR, optional on-device Personal Visual Memory, offline barcode/USDA lookup caches, Snap-Now/Log-Later photo drafts, and library deduplication. Health Connect note: the PC source still displays a manual activity screen in place of Health Connect synchronization; reconcile the landing page claim with a tested Android release before promoting it.
 
 ## Distribution and priorities
 
@@ -20,4 +20,4 @@ Prioritize reliable offline entry, quick reuse, editable estimates, safe backup 
 
 ## Evidence and versions
 
-The product description comes from `docs/index.html`, the product summary on home-web, and the Flutter flows in `lib/screens` and `lib/services`. The package is `com.caloriefit.app`. The Windows checkout at `F:/Dev Projects/CalorieFit` is the development source. The older server checkout at `home-web:/home/deploy/projects/caloriefit` declares 1.10.2+18. Static output and Google Play releases must be verified separately.
+The product description comes from `docs/index.html`, the product summary on home-web, and the Flutter flows in `lib/screens` and `lib/services`. The package is `com.caloriefit.app`. The Windows checkout at `F:/Dev Projects/CalorieFit` is the development source (currently `1.10.9+25` in `pubspec.yaml` and `version.json`). The older server checkout at `home-web:/home/deploy/projects/caloriefit` is behind `origin/main` and declares `1.10.2+18`. Static output and Google Play releases must be verified separately.
