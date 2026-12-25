@@ -6,6 +6,8 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,20 +27,37 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "com.caloriefit.app/produce",
             io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result ->
-                if (call.method != "predict") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
-                }
-                try {
-                    result.success(produce.predict(requireNotNull(call.argument<String>("path"))))
-                } catch (_: Exception) {
-                    result.error("produce_failed", "Unable to classify this photo.", null)
+                val path = call.argument<String>("path")
+                when (call.method) {
+                    "predict" -> {
+                        try {
+                            result.success(produce.predict(requireNotNull(path)))
+                        } catch (_: Exception) {
+                            result.error("produce_failed", "Unable to classify this photo.", null)
+                        }
+                    }
+                    "predictDetailed" -> {
+                        try {
+                            result.success(produce.predictDetailed(requireNotNull(path)))
+                        } catch (_: Exception) {
+                            result.error("produce_failed", "Unable to classify this photo.", null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.caloriefit.app/barcode")
             .setMethodCallHandler { call, result ->
                 if (call.method == "readPhoto") {
                     readBarcodePhoto(call.argument<String>("path"), result)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.caloriefit.app/ocr")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "readText") {
+                    readNutritionLabelText(call.argument<String>("path"), result)
                 } else {
                     result.notImplemented()
                 }
@@ -58,16 +77,25 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun resolveAllowedImage(path: String?): InputImage? {
+        val photo = path?.let { File(it).canonicalFile } ?: return null
+        val roots = listOf(
+            cacheDir.canonicalPath,
+            filesDir.canonicalPath,
+            File(applicationInfo.dataDir, "databases").canonicalPath,
+        )
+        if (!photo.isFile || roots.none { root -> photo.path.startsWith(root + File.separator) }) {
+            return null
+        }
+        return InputImage.fromFilePath(this, Uri.fromFile(photo))
+    }
+
     private fun readBarcodePhoto(path: String?, result: MethodChannel.Result) {
         val image = try {
-            val photo = path?.let { File(it).canonicalFile }
-            if (photo == null || !photo.isFile ||
-                !photo.path.startsWith(cacheDir.canonicalPath + File.separator)
-            ) {
+            resolveAllowedImage(path) ?: run {
                 result.error("invalid_photo", "The camera photo is unavailable.", null)
                 return
             }
-            InputImage.fromFilePath(this, Uri.fromFile(photo))
         } catch (_: Exception) {
             result.error("invalid_photo", "The camera photo could not be opened.", null)
             return
@@ -89,5 +117,26 @@ class MainActivity : FlutterActivity() {
                 result.error("scan_failed", "Barcode detection could not complete.", null)
             }
             .addOnCompleteListener { scanner.close() }
+    }
+
+    private fun readNutritionLabelText(path: String?, result: MethodChannel.Result) {
+        val image = try {
+            resolveAllowedImage(path) ?: run {
+                result.error("invalid_photo", "The camera photo is unavailable.", null)
+                return
+            }
+        } catch (_: Exception) {
+            result.error("invalid_photo", "The camera photo could not be opened.", null)
+            return
+        }
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        recognizer.process(image)
+            .addOnSuccessListener { visionText ->
+                result.success(visionText.text)
+            }
+            .addOnFailureListener {
+                result.error("ocr_failed", "Text recognition could not complete.", null)
+            }
+            .addOnCompleteListener { recognizer.close() }
     }
 }

@@ -5,6 +5,7 @@ class AiMealItem {
   final double protein;
   final double carbs;
   final double fat;
+  final double fiber;
 
   const AiMealItem({
     required this.name,
@@ -13,9 +14,13 @@ class AiMealItem {
     required this.protein,
     required this.carbs,
     required this.fat,
+    this.fiber = 0.0,
   });
 
   AiMealItem withGrams(double grams) {
+    if (estimatedGrams <= 0 || !grams.isFinite || grams <= 0) {
+      return this;
+    }
     final scale = grams / estimatedGrams;
     return AiMealItem(
       name: name,
@@ -24,6 +29,7 @@ class AiMealItem {
       protein: protein * scale,
       carbs: carbs * scale,
       fat: fat * scale,
+      fiber: fiber * scale,
     );
   }
 }
@@ -36,8 +42,9 @@ class AiEstimatedMeal {
   final double totalFat;
   final double totalFiber;
   final List<AiMealItem> items;
-  final String confidence; // 'High', 'Medium', 'Estimated'
+  final String confidence; // 'High', 'Medium', 'Estimated', 'No match'
   final String advice;
+  final String source; // e.g. 'Local estimate', 'Your food library', 'USDA FoodData Central', 'OpenFoodFacts barcode'
 
   const AiEstimatedMeal({
     required this.query,
@@ -49,22 +56,35 @@ class AiEstimatedMeal {
     required this.items,
     this.confidence = 'High',
     this.advice = '',
+    this.source = 'Local estimate',
   });
 
-  factory AiEstimatedMeal.fromItems(String query, List<AiMealItem> items) {
+  factory AiEstimatedMeal.fromItems(
+    String query,
+    List<AiMealItem> items, {
+    String? confidence,
+    String? advice,
+    String source = 'Local estimate',
+  }) {
     final carbs = items.fold(0.0, (sum, item) => sum + item.carbs);
+    final explicitFiber = items.fold(0.0, (sum, item) => sum + item.fiber);
+    final totalFiber = explicitFiber > 0
+        ? explicitFiber
+        : (carbs * 0.1).clamp(0.0, 15.0);
     return AiEstimatedMeal(
       query: query,
       totalCalories: items.fold(0.0, (sum, item) => sum + item.calories),
       totalProtein: items.fold(0.0, (sum, item) => sum + item.protein),
       totalCarbs: carbs,
       totalFat: items.fold(0.0, (sum, item) => sum + item.fat),
-      totalFiber: (carbs * 0.1).clamp(0.0, 15.0),
+      totalFiber: totalFiber,
       items: List.unmodifiable(items),
-      confidence: items.isEmpty ? 'No match' : 'Estimated',
-      advice: items.isEmpty
-          ? 'No ingredients matched. Search for a food or enter nutrition manually.'
-          : 'Only matched ingredients are counted. Add any oil, butter, sauce, or dressing you used.',
+      confidence: confidence ?? (items.isEmpty ? 'No match' : 'Estimated'),
+      advice: advice ??
+          (items.isEmpty
+              ? 'No ingredients matched locally. Try searching USDA or adding items manually.'
+              : 'Estimated from local ingredient averages. Add any oil, sauce, or sides and adjust grams before saving.'),
+      source: source,
     );
   }
 }
@@ -274,6 +294,53 @@ class AiNutritionEstimator {
       'wt': 100,
     },
     'chocolate': {'cal_per_unit': 150, 'p': 2.0, 'c': 17.0, 'f': 9.0, 'wt': 30},
+    // Common sauces, condiments, dairy, grains, legumes & everyday dishes
+    'mayo': {'cal_per_unit': 94, 'p': 0.1, 'c': 0.1, 'f': 10.3, 'wt': 14},
+    'mayonnaise': {'cal_per_unit': 94, 'p': 0.1, 'c': 0.1, 'f': 10.3, 'wt': 14},
+    'ketchup': {'cal_per_unit': 20, 'p': 0.2, 'c': 4.8, 'f': 0.0, 'wt': 17},
+    'dressing': {'cal_per_unit': 75, 'p': 0.2, 'c': 2.5, 'f': 7.5, 'wt': 15},
+    'hummus': {'cal_per_unit': 70, 'p': 2.0, 'c': 6.0, 'f': 4.0, 'wt': 30},
+    'guacamole': {'cal_per_unit': 50, 'p': 0.6, 'c': 2.6, 'f': 4.4, 'wt': 30},
+    'salsa': {'cal_per_unit': 10, 'p': 0.5, 'c': 2.0, 'f': 0.1, 'wt': 30},
+    'pesto': {'cal_per_unit': 80, 'p': 1.0, 'c': 1.0, 'f': 8.0, 'wt': 16},
+    'sour cream': {'cal_per_unit': 60, 'p': 0.7, 'c': 1.4, 'f': 5.8, 'wt': 30},
+    'cream cheese': {'cal_per_unit': 99, 'p': 1.8, 'c': 1.6, 'f': 9.8, 'wt': 29},
+    'cottage cheese': {'cal_per_unit': 98, 'p': 11.1, 'c': 3.4, 'f': 4.3, 'wt': 100},
+    'feta': {'cal_per_unit': 265, 'p': 14.2, 'c': 4.1, 'f': 21.3, 'wt': 100},
+    'mozzarella': {'cal_per_unit': 280, 'p': 22.0, 'c': 2.2, 'f': 20.0, 'wt': 100},
+    'parmesan': {'cal_per_unit': 431, 'p': 38.0, 'c': 4.1, 'f': 29.0, 'wt': 100},
+    'sugar': {'cal_per_unit': 48, 'p': 0.0, 'c': 12.6, 'f': 0.0, 'wt': 12},
+    'jam': {'cal_per_unit': 56, 'p': 0.1, 'c': 13.8, 'f': 0.0, 'wt': 20},
+    'syrup': {'cal_per_unit': 52, 'p': 0.0, 'c': 13.4, 'f': 0.0, 'wt': 20},
+    'maple syrup': {'cal_per_unit': 52, 'p': 0.0, 'c': 13.4, 'f': 0.0, 'wt': 20},
+    'tahini': {'cal_per_unit': 89, 'p': 2.6, 'c': 3.2, 'f': 8.1, 'wt': 15},
+    'ghee': {'cal_per_unit': 112, 'p': 0.0, 'c': 0.0, 'f': 12.7, 'wt': 14},
+    'tortilla': {'cal_per_unit': 146, 'p': 3.9, 'c': 24.0, 'f': 3.6, 'wt': 45},
+    'pita': {'cal_per_unit': 165, 'p': 5.5, 'c': 33.4, 'f': 0.7, 'wt': 60},
+    'naan': {'cal_per_unit': 262, 'p': 8.7, 'c': 45.4, 'f': 5.1, 'wt': 90},
+    'beans': {'cal_per_unit': 127, 'p': 8.7, 'c': 22.8, 'f': 0.5, 'wt': 100},
+    'black beans': {'cal_per_unit': 132, 'p': 8.9, 'c': 23.7, 'f': 0.5, 'wt': 100},
+    'edamame': {'cal_per_unit': 122, 'p': 11.9, 'c': 8.9, 'f': 5.2, 'wt': 100},
+    'granola': {'cal_per_unit': 210, 'p': 5.0, 'c': 31.0, 'f': 8.0, 'wt': 45},
+    'muesli': {'cal_per_unit': 165, 'p': 4.5, 'c': 30.0, 'f': 3.0, 'wt': 45},
+    'chips': {'cal_per_unit': 152, 'p': 2.0, 'c': 15.0, 'f': 10.0, 'wt': 28},
+    'popcorn': {'cal_per_unit': 110, 'p': 3.0, 'c': 18.0, 'f': 3.5, 'wt': 28},
+    'crackers': {'cal_per_unit': 130, 'p': 2.5, 'c': 19.0, 'f': 5.0, 'wt': 30},
+    'protein bar': {'cal_per_unit': 210, 'p': 20.0, 'c': 22.0, 'f': 7.0, 'wt': 60},
+    'shawarma': {'cal_per_unit': 430, 'p': 26.0, 'c': 40.0, 'f': 18.0, 'wt': 260},
+    'falafel': {'cal_per_unit': 333, 'p': 13.3, 'c': 31.8, 'f': 17.8, 'wt': 100},
+    'kebab': {'cal_per_unit': 360, 'p': 24.0, 'c': 28.0, 'f': 17.0, 'wt': 220},
+    'biryani': {'cal_per_unit': 290, 'p': 11.0, 'c': 36.0, 'f': 11.0, 'wt': 200},
+    'fried chicken': {'cal_per_unit': 290, 'p': 22.0, 'c': 11.0, 'f': 18.0, 'wt': 120},
+    'quesadilla': {'cal_per_unit': 420, 'p': 18.0, 'c': 34.0, 'f': 24.0, 'wt': 180},
+    'grilled cheese': {'cal_per_unit': 380, 'p': 14.0, 'c': 30.0, 'f': 23.0, 'wt': 130},
+    'mac and cheese': {'cal_per_unit': 310, 'p': 11.0, 'c': 36.0, 'f': 13.0, 'wt': 200},
+    'pad thai': {'cal_per_unit': 380, 'p': 14.0, 'c': 52.0, 'f': 13.0, 'wt': 250},
+    'bibimbap': {'cal_per_unit': 490, 'p': 22.0, 'c': 68.0, 'f': 14.0, 'wt': 350},
+    'dal': {'cal_per_unit': 150, 'p': 8.0, 'c': 20.0, 'f': 4.0, 'wt': 180},
+    'water': {'cal_per_unit': 0, 'p': 0.0, 'c': 0.0, 'f': 0.0, 'wt': 250},
+    'matcha': {'cal_per_unit': 90, 'p': 5.0, 'c': 9.0, 'f': 3.5, 'wt': 240},
+    'chai': {'cal_per_unit': 110, 'p': 4.0, 'c': 15.0, 'f': 3.5, 'wt': 240},
   };
 
   /// Estimates nutrition locally from an ingredient description.
@@ -332,9 +399,18 @@ class AiNutritionEstimator {
     final food = RegExp(r'\b(' + alternatives + r')(?:es|s)?\b');
     final quantity = RegExp(
       r'(?:^|[^\w.])(\d+(?:[.,]\d+)?)\s*'
-      r'(kilograms?|kg|grams?|g|ounces?|oz|tbsp|tablespoons?|tsp|teaspoons?)?'
+      r'(kilograms?|kg|grams?|g|liters?|litres?|l|milliliters?|millilitres?|ml|ounces?|oz|cups?|tbsp|tablespoons?|tsp|teaspoons?)?'
       r'(?:\s*[a-z]+\s+){0,3}\s*$',
     );
+    const liquidItems = {
+      'milk', 'juice', 'orange juice', 'smoothie', 'coffee', 'tea',
+      'latte', 'cappuccino', 'espresso', 'cola', 'soda', 'wine', 'soup',
+      'water', 'matcha', 'chai', 'protein shake', 'yogurt',
+    };
+    const cupGrainItems = {
+      'rice', 'pasta', 'noodles', 'couscous', 'quinoa', 'beans',
+      'black beans', 'lentils', 'chickpeas', 'salad', 'berries', 'edamame',
+    };
     var previousEnd = 0;
     for (final match in food.allMatches(clean)) {
       final name = match[1]!;
@@ -349,18 +425,29 @@ class AiNutritionEstimator {
       final grams = switch (unit) {
         'kg' || 'kilogram' || 'kilograms' => amount * 1000,
         'g' || 'gram' || 'grams' => amount,
+        'l' || 'liter' || 'liters' || 'litre' || 'litres' => amount * 1000,
+        'ml' || 'milliliter' || 'milliliters' || 'millilitre' || 'millilitres' => amount,
         'oz' || 'ounce' || 'ounces' => amount * 28.3495,
-        'tsp' || 'teaspoon' || 'teaspoons' => amount * baseWeight / 3,
+        'cup' || 'cups' => amount *
+            (liquidItems.contains(name)
+                ? 240.0
+                : cupGrainItems.contains(name)
+                    ? 150.0
+                    : baseWeight),
+        'tbsp' || 'tablespoon' || 'tablespoons' =>
+            amount * (baseWeight <= 25 ? baseWeight : 15.0),
+        'tsp' || 'teaspoon' || 'teaspoons' =>
+            amount * (baseWeight <= 25 ? baseWeight / 3 : 5.0),
         _ => amount * baseWeight,
       };
       if (!grams.isFinite || grams > 10000) continue;
       final scale = grams / baseWeight;
       final count = unit.isEmpty && amount > 1
-          ? amount.toStringAsFixed(0) + ' '
+          ? '${amount.toStringAsFixed(0)} '
           : '';
       items.add(
         AiMealItem(
-          name: count + name.toUpperCase(),
+          name: '$count${name.toUpperCase()}',
           estimatedGrams: grams,
           calories: data['cal_per_unit']! * scale,
           protein: data['p']! * scale,

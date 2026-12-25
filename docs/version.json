@@ -1,9 +1,9 @@
 {
-  "version": "1.10.7",
-  "build_number": 23,
+  "version": "1.10.9",
+  "build_number": 25,
   "min_supported_build": 1,
   "force_update": false,
-  "release_date": "2026-12-15",
-  "release_notes": "• Improved AI Camera Food & Produce Scanner: accurately identifies fresh produce like carrots and vegetables using visual color cues and 1-tap match chips instead of false non-food or generic meal guesses\n• Added automatic barcode detection in the camera food scanner for packaged products\n• Expanded offline nutrition library and added local database + online USDA search fallbacks",
+  "release_date": "2026-12-25",
+  "release_notes": "• Faster photo food scanner: runs barcode reading, produce classification, and image labeling in parallel\n• Expanded recognition: surfaces 28 dish and non-food categories alongside 53 produce items and keeps food suggestions editable\n• Offline Nutrition-Label OCR: scan US/EU nutrition facts tables directly on your device and review before saving\n• Personal Visual Memory: optionally remembers confirmed meal photos on-device for 1-tap repeat logging (with clear option)\n• Offline barcode & USDA lookup caches, Snap-Now/Log-Later photo drafts in Visual Meal Journal, interactive plate add/remove/edit controls, portion anchors & slider, and automatic photo cleanup\n• Improved meal unit parsing (ml, l, cup, tbsp, tsp), app-owned photo storage, and food library deduplication",
   "play_store_url": "https://play.google.com/store/apps/details?id=com.caloriefit.app"
 }

@@ -1,25 +1,18 @@
-# CalorieFit (`com.caloriefit.app`) — Single Source of Truth (`AGENTS.md`)
+# CalorieFit engineering guide
 
-> **STRICT RULE FOR ALL AI MODELS (Antigravity, Codex, Claude, Gemini, etc.):**
-> - **Use ONLY `AGENTS.md`** for all project instructions, architecture, plans, notes, and updates.
-> - **Do NOT create any new `.md` files** in this repository (`NOTES.md` is only the pointer to this file).
-> - **Local-first workflow:** Develop and test locally in `F:\Dev Projects\CalorieFit\`. Mainly a mobile app; do not modify `home-web` directly.
+Read [permanent rules](NOTES.md) first, then [product scope](PROJECT.md) and the latest [changes](DECISIONS.md). Preserve manual notes. Update product and engineering guides on request.
 
-**Last updated:** `2026-12-21` · **Local root:** `F:\Dev Projects\CalorieFit\` · **GitHub:** `https://github.com/kashif-malik12/CalorieFit.git` (`main`) · **Status:** **Local Dev (Android App Primary)**
+## What runs locally
 
----
+Start with the PC checkout. `lib/main.dart` opens the screens. `lib/data/db.dart` uses SQLite for diary data. `ai_nutrition_estimator.dart` uses local ingredient heuristics. `food_vision_service.dart` uses ML Kit and native image classification support. Check editable quantities before persistence. `barcode_service.dart` and `open_food_facts_service.dart` call Open Food Facts. In `backup_sync_service.dart` distinguish JSON export and restore from `syncWithCloud`.
 
-## 1. Project Overview
-- **App Name:** **CalorieFit** (Android bundle: `com.caloriefit.app`)
-- **Concept:** Offline-first, zero-tracker, privacy-focused calorie & Health Connect tracking app with AI meal/vision scanning, barcode lookup, fasting timer, analytics, and backup/sync.
-- **Platforms:** Android (Google Play, 7 localized languages; current local line past `1.10.7 (23)`), plus static web/GitHub Pages showcase (`https://caloriefit.tradister.com`, `https://kashif-malik12.github.io/CalorieFit/`).
-- **Primary Environment:** Developed locally on Windows (`F:\Dev Projects\CalorieFit\`). `home-web:/home/deploy/projects/caloriefit/` hosts static web output (`/var/www/caloriefit_web`) and the marketing campaign switch (`marketing/campaign.php`, `marketing/compose.campaign.yaml`).
+`lib/screens/health_hub_screen.dart` and the main menu open `health_sync_screen.dart`. This build explicitly disables Health Connect sync. `lib/services/health_sync_service.dart` calculates step estimates. `health_export_service.dart` exports summaries. Neither establishes working Android sync.
 
----
+Use synthetic entries to test offline add and reuse, unknown barcode, corrected photo estimate, fasting across midnight, export and restore. Check permissions and transfer behavior on an actual release candidate before advertising integrations. The older server source and `/var/www/caloriefit_web` serve different roles.
 
-## 2. Tech Stack & Codebase Map
+## Tech Stack & Codebase Map
 - **Mobile Framework:** Flutter (`F:\flutter\bin`) + native Android Kotlin (`android/app/src/main/kotlin/com/caloriefit/app/`).
-- **Local Data & Health:** SQLite (`sqflite`, plus `sqflite_sw.js` & `sqlite3.wasm` for web), Android Health Connect integration.
+- **Local Data & Health:** SQLite (`sqflite`, plus `sqflite_sw.js` & `sqlite3.wasm` for web), manual activity and step entry in the current PC build.
 - **Vision / On-Device ML (Local Dec 2026 work):**
   - `android/app/src/main/kotlin/com/caloriefit/app/ProduceClassifier.kt` + `android/app/src/main/assets/`
   - `scripts/vision/` (local training/export scripts; `output/vision/venv/` is an untracked Python venv — leave third-party package licenses untouched)
@@ -32,9 +25,7 @@
   - `docs/` — Static GitHub Pages HTML (`index.html`, `creator.html`, `hub/index.html`, `articles/`, `videos/`).
   - `test/` — Flutter unit/widget tests (`new_features_test.dart`).
 
----
-
-## 3. Build, Test & CI/CD
+## Build, Test & CI/CD
 ```powershell
 Set-Location 'F:\Dev Projects\CalorieFit'
 flutter pub get
@@ -44,15 +35,9 @@ flutter build appbundle --release
 - **GitHub Actions (`.github/workflows/`):**
   - `ci.yml` — Runs `flutter test` on push/PR to `main`.
   - `deploy_playstore.yml` — Releases to Google Play on `v*` tag / manual dispatch (uses GitHub Secret `PLAY_STORE_JSON_KEY`).
-  - `daily_marketing.yml` — `09:00 UTC` daily marketing asset generation & Resend email dispatch (`RESEND_API_KEY` secret; auto-commits updated `docs/videos/*.mp4` to `origin/main` — **always `git pull --rebase` before pushing**).
+  - `daily_marketing.yml` is a manual GitHub workflow. The separate home-web cron runs `marketing/daily_email_dispatcher.py --next` at 09:00 server time. Do not run it during a local test. Check `update-play-listing.yml` for listing changes.
 - **Android Release Signing (Windows only):** `F:\Dev Projects\zRelease Keys\CalorieFit\` (`upload-keystore.jks`, `key.properties`) and `F:\Dev Projects\zRelease Keys\allonssy-play-publisher.json`. Never commit or push keystores.
 - **Local Env File (untracked):** `F:\Dev Projects\CalorieFit\env\dart_defines.local.json` (`USDA_API_KEY`).
 
----
-
-## 4. Secrets Zero-Leakage Policy & Notes
-- Zero hardcoded API keys (`RESEND_API_KEY`, `USDA_API_KEY`, Play service account JSON, signing passwords) or `.env`/`.jks` files in Git.
-- Always audit `git status` and `git diff --staged` before committing or pushing.
-- **Historical marketing/doc `.md` files** removed on `2026-12-21` remain recoverable in Git history.
 - Preserved non-doc `.md` files: `.agenthub/` (AgentHub internal memory), `output/vision/venv/` (Python package licenses), `ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md` (Apple template placeholder).
 - Backups on `home-web`: daily `02:45 UTC` `bundle_full_vps_backup.sh` → `mega:VPS_Backups/` (30-day retention). CalorieFit is **not** in `backup_to_github_vault.sh`.

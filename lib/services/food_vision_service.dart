@@ -16,6 +16,8 @@ class FoodVisionResult {
   final bool isBroadCategory;
   final String? detectedCategory;
   final List<String> suggestedMatches;
+  final Map<String, double> candidateScores;
+  final List<double>? embedding;
 
   const FoodVisionResult({
     required this.isFood,
@@ -28,7 +30,27 @@ class FoodVisionResult {
     this.isBroadCategory = false,
     this.detectedCategory,
     this.suggestedMatches = const [],
+    this.candidateScores = const {},
+    this.embedding,
   });
+
+  FoodVisionResult withEmbedding(List<double>? emb) {
+    if (emb == null || emb.isEmpty) return this;
+    return FoodVisionResult(
+      isFood: isFood,
+      detectedFoodName: detectedFoodName,
+      nonFoodCategory: nonFoodCategory,
+      confidence: confidence,
+      allLabels: allLabels,
+      message: message,
+      suggestedQuery: suggestedQuery,
+      isBroadCategory: isBroadCategory,
+      detectedCategory: detectedCategory,
+      suggestedMatches: suggestedMatches,
+      candidateScores: candidateScores,
+      embedding: emb,
+    );
+  }
 
   /// Factory for when no food is detected (e.g. carpet, floor, electronics, person)
   factory FoodVisionResult.nonFood({
@@ -144,7 +166,7 @@ class FoodVisionService {
     'blueberry': _SpecificFoodMapping('Fresh Blueberries', '100g blueberry'),
     'pomegranate': _SpecificFoodMapping('Fresh Pomegranate', '100g pomegranate'),
     'cauliflower': _SpecificFoodMapping('Steamed Cauliflower', '100g cauliflower'),
-    'spaghetti': _SpecificFoodMapping('Spaghetti Bolognese', 'pasta and beef'),
+    'spaghetti': _SpecificFoodMapping('Spaghetti Pasta', 'pasta'),
     'hamburger': _SpecificFoodMapping('Beef Burger', 'burger'),
     'croissant': _SpecificFoodMapping('Butter Croissant', 'croissant'),
     'cappuccino': _SpecificFoodMapping('Cappuccino', 'cappuccino'),
@@ -215,7 +237,7 @@ class FoodVisionService {
     'sushi': _SpecificFoodMapping('Assorted Sushi', 'sushi'),
     'steak': _SpecificFoodMapping('Grilled Beef Steak', '150g steak'),
     'bento': _SpecificFoodMapping('Bento Meal Box', 'bento'),
-    'curry': _SpecificFoodMapping('Chicken Curry with Rice', 'curry and rice'),
+    'curry': _SpecificFoodMapping('Curry', 'curry'),
     'bread': _SpecificFoodMapping('Whole Grain Bread', 'bread'),
     'toast': _SpecificFoodMapping('Toasted Bread', 'toast'),
     'latte': _SpecificFoodMapping('Caffè Latte', 'latte'),
@@ -268,61 +290,251 @@ class FoodVisionService {
   static const _produce = MethodChannel('com.caloriefit.app/produce');
 
   /// The food model ranks candidates. Only the user chooses the item to log.
+  /// On Android, runs the produce classifier and ML Kit image labeling in parallel
+  /// so cooked meals, dishes, and non-food photos never pay serial double latency.
   Future<FoodVisionResult> analyzeImageFile(
     File imageFile, {
     List<ImageLabel>? labelsOverride,
   }) async {
-    if (labelsOverride == null) {
-      if (!imageFile.existsSync()) return FoodVisionResult.unclear();
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          final choices = await _produce.invokeListMethod<String>(
-            'predict', {'path': imageFile.path},
-          );
-          if (choices != null && choices.isNotEmpty) {
-            return _produceChoices(choices);
-          }
-        } on PlatformException {
-          debugPrint('Produce model unavailable. Using general image labels.');
-        } on MissingPluginException {
-          debugPrint('Produce model not installed.');
-        }
-      }
-    }
-
-    List<ImageLabel> labels = [];
-
     if (labelsOverride != null) {
-      labels = labelsOverride;
-    } else {
-      ImageLabeler? labeler;
-      try {
-        labeler = ImageLabeler(
-          options: ImageLabelerOptions(confidenceThreshold: 0.35),
-        );
-        final inputImage = InputImage.fromFilePath(imageFile.path);
-        labels = await labeler.processImage(inputImage);
-      } catch (e) {
-        debugPrint('ML Kit image labeling error: $e');
-        // Graceful fallback if ML Kit is unavailable
-        return FoodVisionResult.unclear();
-      } finally {
-        await labeler?.close();
-      }
+      return classifyLabels(labelsOverride);
     }
 
+    if (!imageFile.existsSync()) return FoodVisionResult.unclear();
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final produceFuture = _runAndroidProduceModel(imageFile.path);
+      final mlKitFuture = _runMlKitLabeling(imageFile.path);
+      final produceOutcome = await produceFuture;
+      final produceResult = produceOutcome.result;
+      final embedding = produceOutcome.embedding;
+      if (produceResult != null && produceResult.suggestedMatches.isNotEmpty) {
+        // When the produce model is only weakly confident, check if the already-running
+        // ML Kit labeler clearly spotted a specific non-produce dish (e.g. pizza or pasta).
+        if (produceResult.confidence > 0 && produceResult.confidence < 0.52) {
+          final mlKitLabels = await mlKitFuture;
+          final mlKitResult = classifyLabels(mlKitLabels);
+          if (mlKitResult.isFood &&
+              !mlKitResult.isBroadCategory &&
+              mlKitResult.confidence >= 0.65) {
+            return mlKitResult.withEmbedding(embedding);
+          }
+        } else {
+          unawaited(mlKitFuture);
+        }
+        return produceResult.withEmbedding(embedding);
+      }
+      final mlKitLabels = await mlKitFuture;
+      if (mlKitLabels.isNotEmpty) {
+        final mlKitResult = classifyLabels(mlKitLabels);
+        if (mlKitResult.isFood && !mlKitResult.isBroadCategory) {
+          return mlKitResult.withEmbedding(embedding);
+        }
+        // If CLIP detected a concrete dish/drink from produce_extra.txt, prefer it
+        // over a generic broad category or unclear result.
+        if (produceOutcome.extraFoodLabel != null &&
+            (mlKitResult.isBroadCategory || !mlKitResult.isFood)) {
+          return _extraFoodResult(
+            produceOutcome.extraFoodLabel!,
+            produceOutcome.extraScore,
+            mlKitResult.allLabels,
+            embedding,
+          );
+        }
+        return mlKitResult.withEmbedding(embedding);
+      }
+      if (produceOutcome.extraFoodLabel != null) {
+        return _extraFoodResult(
+          produceOutcome.extraFoodLabel!,
+          produceOutcome.extraScore,
+          [produceOutcome.extraFoodLabel!],
+          embedding,
+        );
+      }
+      if (produceOutcome.extraNonFoodLabel != null) {
+        return FoodVisionResult.nonFood(
+          detectedEntity: produceOutcome.extraNonFoodLabel!,
+          confidence: produceOutcome.extraScore,
+          labels: [produceOutcome.extraNonFoodLabel!],
+        ).withEmbedding(embedding);
+      }
+      return FoodVisionResult.unclear().withEmbedding(embedding);
+    }
+
+    final labels = await _runMlKitLabeling(imageFile.path);
     return classifyLabels(labels);
   }
 
-  FoodVisionResult _produceChoices(List<String> choices) => FoodVisionResult(
-    isFood: true,
-    confidence: 0,
-    allLabels: choices,
-    message: 'Select the fruit or vegetable, or enter its name.',
-    isBroadCategory: true,
-    detectedCategory: 'Produce',
-    suggestedMatches: choices,
-  );
+  FoodVisionResult _extraFoodResult(
+    String label,
+    double score,
+    List<String> existingLabels,
+    List<double>? embedding,
+  ) {
+    final lower = label.toLowerCase();
+    final isGeneric = lower == 'prepared meal' ||
+        lower == 'mixed plate' ||
+        lower == 'packaged food' ||
+        lower == 'drink' ||
+        lower == 'dessert';
+    final tags = {label, ...existingLabels}.toList();
+    if (isGeneric) {
+      return FoodVisionResult.food(
+        foodName: label,
+        confidence: score,
+        labels: tags,
+        isBroadCategory: true,
+        detectedCategory: label,
+        suggestedMatches: lower == 'drink'
+            ? const ['Coffee', 'Green Tea', 'Milk', 'Orange Juice', 'Smoothie', 'Cola']
+            : const ['Chicken & Rice', 'Salad', 'Pasta', 'Sandwich', 'Pizza', 'Soup'],
+      ).withEmbedding(embedding);
+    }
+    return FoodVisionResult.food(
+      foodName: label,
+      confidence: score,
+      labels: tags,
+      query: lower,
+    ).withEmbedding(embedding);
+  }
+
+  Future<({
+    FoodVisionResult? result,
+    List<double>? embedding,
+    String? extraFoodLabel,
+    String? extraNonFoodLabel,
+    double extraScore,
+  })> _runAndroidProduceModel(String path) async {
+    try {
+      final detailed = await _produce.invokeMapMethod<String, dynamic>(
+        'predictDetailed',
+        {'path': path},
+      );
+      if (detailed != null) {
+        final topIsProduce = detailed['topIsProduce'] == true;
+        final topScore = (detailed['topScore'] as num?)?.toDouble() ?? 0.0;
+        final rawEmb = detailed['embedding'];
+        List<double>? embedding;
+        if (rawEmb is List && rawEmb.isNotEmpty) {
+          embedding = rawEmb
+              .whereType<num>()
+              .map((v) => v.toDouble())
+              .toList(growable: false);
+        }
+        final rawChoices = (detailed['choices'] as List?) ?? const [];
+        if (topIsProduce && rawChoices.isNotEmpty) {
+          final names = <String>[];
+          final scores = <String, double>{};
+          for (final entry in rawChoices) {
+            if (entry is Map) {
+              final label = entry['label']?.toString().trim() ?? '';
+              final score = (entry['score'] as num?)?.toDouble() ?? 0.0;
+              if (label.isNotEmpty) {
+                names.add(label);
+                scores[label] = score.clamp(0.0, 1.0);
+              }
+            }
+          }
+          if (names.isNotEmpty) {
+            return (
+              result: _produceChoices(
+                names,
+                candidateScores: scores,
+                topConfidence: scores[names.first] ?? 0.0,
+              ).withEmbedding(embedding),
+              embedding: embedding,
+              extraFoodLabel: null,
+              extraNonFoodLabel: null,
+              extraScore: 0.0,
+            );
+          }
+        }
+        final extraLabel = detailed['topExtraLabel']?.toString().trim();
+        final extraKind = detailed['topExtraKind']?.toString().trim();
+        return (
+          result: null,
+          embedding: embedding,
+          extraFoodLabel:
+              extraLabel != null && extraLabel.isNotEmpty && extraKind == 'food'
+                  ? extraLabel
+                  : null,
+          extraNonFoodLabel: extraLabel != null &&
+                  extraLabel.isNotEmpty &&
+                  extraKind == 'non_food'
+              ? extraLabel
+              : null,
+          extraScore: topScore.clamp(0.0, 1.0),
+        );
+      }
+    } on PlatformException {
+      debugPrint('Produce detailed model unavailable. Trying legacy predict.');
+    } on MissingPluginException {
+      debugPrint('Produce detailed method not installed.');
+    }
+
+    try {
+      final choices = await _produce.invokeListMethod<String>(
+        'predict',
+        {'path': path},
+      );
+      if (choices != null && choices.isNotEmpty) {
+        return (
+          result: _produceChoices(choices),
+          embedding: null,
+          extraFoodLabel: null,
+          extraNonFoodLabel: null,
+          extraScore: 0.0,
+        );
+      }
+    } on PlatformException {
+      debugPrint('Produce model unavailable. Using general image labels.');
+    } on MissingPluginException {
+      debugPrint('Produce model not installed.');
+    }
+    return (
+      result: null,
+      embedding: null,
+      extraFoodLabel: null,
+      extraNonFoodLabel: null,
+      extraScore: 0.0,
+    );
+  }
+
+  Future<List<ImageLabel>> _runMlKitLabeling(String path) async {
+    ImageLabeler? labeler;
+    try {
+      labeler = ImageLabeler(
+        options: ImageLabelerOptions(confidenceThreshold: 0.35),
+      );
+      final inputImage = InputImage.fromFilePath(path);
+      return await labeler.processImage(inputImage);
+    } catch (e) {
+      debugPrint('ML Kit image labeling error: $e');
+      return const [];
+    } finally {
+      try {
+        await labeler?.close();
+      } catch (_) {
+        // Ignore close errors when ML Kit is unavailable (e.g. desktop tests).
+      }
+    }
+  }
+
+  FoodVisionResult _produceChoices(
+    List<String> choices, {
+    Map<String, double> candidateScores = const {},
+    double topConfidence = 0.0,
+  }) =>
+      FoodVisionResult(
+        isFood: true,
+        confidence: topConfidence,
+        allLabels: choices,
+        message: 'Select the fruit or vegetable, or enter its name.',
+        isBroadCategory: true,
+        detectedCategory: 'Produce',
+        suggestedMatches: choices,
+        candidateScores: candidateScores,
+      );
 
   static bool _matchesKeyword(String text, String keyword) {
     if (text == keyword) return true;

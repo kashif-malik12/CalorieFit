@@ -76,6 +76,7 @@ g.node.extend([helper.make_node('LpNormalization',['image_embeds'],['unit_image'
                helper.make_node('Add',['prior','adjustment'],['scores'])])
 del g.output[:]
 g.output.append(helper.make_tensor_value_info('scores',onnx.TensorProto.FLOAT,[1,len(foods+other)]))
+g.output.append(helper.make_tensor_value_info('unit_image',onnx.TensorProto.FLOAT,[1,512]))
 for dim,size in zip(g.input[0].type.tensor_type.shape.dim,[1,3,224,224]):
     dim.dim_value=size
 onnx.checker.check_model(model)

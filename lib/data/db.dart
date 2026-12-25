@@ -1,6 +1,7 @@
 // lib/data/db.dart
 
 import 'dart:convert';
+import 'dart:io' show File;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
@@ -248,6 +249,52 @@ class AppDb {
     ''');
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_exercise_logs_date ON exercise_logs(date DESC);',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS barcode_cache (
+        barcode TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        fetched_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS usda_cache (
+        query_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        fetched_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS meal_visual_memory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        food_name TEXT NOT NULL,
+        calories_100 REAL NOT NULL,
+        protein_100 REAL NOT NULL,
+        carbs_100 REAL NOT NULL,
+        fat_100 REAL NOT NULL,
+        fiber_100 REAL NOT NULL DEFAULT 0,
+        default_grams REAL NOT NULL DEFAULT 100,
+        embedding_b64 TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 1,
+        updated_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS photo_drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        meal_label TEXT NOT NULL,
+        image_path TEXT NOT NULL,
+        note TEXT,
+        created_at_ms INTEGER NOT NULL
+      );
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_photo_drafts_created ON photo_drafts(created_at_ms DESC);',
     );
 
     Future<void> addCol(String table, String col, String def) async {
@@ -591,6 +638,52 @@ class AppDb {
     ''');
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_exercise_logs_date ON exercise_logs(date DESC);',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS barcode_cache (
+        barcode TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        fetched_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS usda_cache (
+        query_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        fetched_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS meal_visual_memory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        food_name TEXT NOT NULL,
+        calories_100 REAL NOT NULL,
+        protein_100 REAL NOT NULL,
+        carbs_100 REAL NOT NULL,
+        fat_100 REAL NOT NULL,
+        fiber_100 REAL NOT NULL DEFAULT 0,
+        default_grams REAL NOT NULL DEFAULT 100,
+        embedding_b64 TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 1,
+        updated_at_ms INTEGER NOT NULL
+      );
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS photo_drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        meal_label TEXT NOT NULL,
+        image_path TEXT NOT NULL,
+        note TEXT,
+        created_at_ms INTEGER NOT NULL
+      );
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_photo_drafts_created ON photo_drafts(created_at_ms DESC);',
     );
   }
 
@@ -993,6 +1086,33 @@ class AppDb {
     return d.insert('foods', food.toMap());
   }
 
+  /// Finds an existing active food with the same name (case-insensitive) and
+  /// nearly identical nutrition per base amount so repeated scans reuse it.
+  Future<Food?> findMatchingFood(
+    Food target, {
+    DatabaseExecutor? executor,
+  }) async {
+    final d = executor ?? await db;
+    final rows = await d.query(
+      'foods',
+      where: 'is_active = 1 AND LOWER(name) = LOWER(?) AND unit = ?',
+      whereArgs: [target.name.trim(), target.unit],
+      limit: 5,
+    );
+    for (final row in rows) {
+      final existing = Food.fromMap(row);
+      final baseSame = (existing.baseAmount - target.baseAmount).abs() < 0.1;
+      final calSame = (existing.calories - target.calories).abs() < 1.5;
+      final pSame = (existing.protein - target.protein).abs() < 0.5;
+      final cSame = (existing.carbs - target.carbs).abs() < 0.5;
+      final fSame = (existing.fat - target.fat).abs() < 0.5;
+      if (baseSame && calSame && pSame && cSame && fSame) {
+        return existing;
+      }
+    }
+    return null;
+  }
+
   Future<int> updateFood(Food food) async {
     final d = await db;
     return d.update(
@@ -1271,7 +1391,223 @@ class AppDb {
 
   Future<int> deleteLog(int id) async {
     final d = await db;
-    return d.delete('log_entries', where: 'id = ?', whereArgs: [id]);
+    String? imagePath;
+    if (!kIsWeb) {
+      final rows = await d.query(
+        'log_entries',
+        columns: ['image_path'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        imagePath = rows.first['image_path'] as String?;
+      }
+    }
+    final deleted = await d.delete('log_entries', where: 'id = ?', whereArgs: [id]);
+    if (deleted > 0 && imagePath != null && imagePath.isNotEmpty) {
+      await _deleteOrphanedMealPhoto(d, imagePath);
+    }
+    return deleted;
+  }
+
+  Future<void> _deleteOrphanedMealPhoto(Database d, String path) async {
+    if (kIsWeb || !path.contains('${p.separator}meal_photos${p.separator}')) {
+      return;
+    }
+    try {
+      final logRefs = await d.rawQuery(
+        'SELECT COUNT(*) as c FROM log_entries WHERE image_path = ?',
+        [path],
+      );
+      final draftRefs = await d.rawQuery(
+        'SELECT COUNT(*) as c FROM photo_drafts WHERE image_path = ?',
+        [path],
+      );
+      final logCount = ((logRefs.first['c'] as num?) ?? 0).toInt();
+      final draftCount = ((draftRefs.first['c'] as num?) ?? 0).toInt();
+      if (logCount == 0 && draftCount == 0) {
+        final file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      }
+    } catch (_) {
+      // Ignore file cleanup errors
+    }
+  }
+
+  // ---------------- OFFLINE LOOKUP CACHES ----------------
+
+  Future<Map<String, Object?>?> getCachedBarcode(String barcode) async {
+    final d = await db;
+    final rows = await d.query(
+      'barcode_cache',
+      where: 'barcode = ?',
+      whereArgs: [barcode.trim()],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<void> putCachedBarcode(String barcode, String payloadJson) async {
+    final d = await db;
+    await d.insert(
+      'barcode_cache',
+      {
+        'barcode': barcode.trim(),
+        'payload_json': payloadJson,
+        'fetched_at_ms': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, Object?>?> getCachedUsdaQuery(String query) async {
+    final d = await db;
+    final key = query.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final rows = await d.query(
+      'usda_cache',
+      where: 'query_key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<void> putCachedUsdaQuery(String query, String payloadJson) async {
+    final d = await db;
+    final key = query.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    await d.insert(
+      'usda_cache',
+      {
+        'query_key': key,
+        'payload_json': payloadJson,
+        'fetched_at_ms': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // ---------------- PERSONAL VISUAL MEMORY ----------------
+
+  Future<List<Map<String, Object?>>> getVisualMemoryRows() async {
+    final d = await db;
+    return d.query(
+      'meal_visual_memory',
+      orderBy: 'hits DESC, updated_at_ms DESC',
+      limit: 200,
+    );
+  }
+
+  Future<int> saveVisualMemory({
+    required String foodName,
+    required double calories100,
+    required double protein100,
+    required double carbs100,
+    required double fat100,
+    required double fiber100,
+    required double defaultGrams,
+    required String embeddingB64,
+    int maxEntries = 200,
+  }) async {
+    final d = await db;
+    final id = await d.insert('meal_visual_memory', {
+      'food_name': foodName,
+      'calories_100': calories100,
+      'protein_100': protein100,
+      'carbs_100': carbs100,
+      'fat_100': fat100,
+      'fiber_100': fiber100,
+      'default_grams': defaultGrams,
+      'embedding_b64': embeddingB64,
+      'hits': 1,
+      'updated_at_ms': DateTime.now().millisecondsSinceEpoch,
+    });
+    // Trim oldest low-hit rows beyond maxEntries
+    await d.rawDelete(
+      '''
+      DELETE FROM meal_visual_memory
+      WHERE id NOT IN (
+        SELECT id FROM meal_visual_memory
+        ORDER BY hits DESC, updated_at_ms DESC
+        LIMIT ?
+      )
+      ''',
+      [maxEntries],
+    );
+    return id;
+  }
+
+  Future<void> bumpVisualMemoryHit(int id, {double? defaultGrams}) async {
+    final d = await db;
+    if (defaultGrams != null && defaultGrams > 0) {
+      await d.rawUpdate(
+        'UPDATE meal_visual_memory SET hits = hits + 1, default_grams = ?, updated_at_ms = ? WHERE id = ?',
+        [defaultGrams, DateTime.now().millisecondsSinceEpoch, id],
+      );
+    } else {
+      await d.rawUpdate(
+        'UPDATE meal_visual_memory SET hits = hits + 1, updated_at_ms = ? WHERE id = ?',
+        [DateTime.now().millisecondsSinceEpoch, id],
+      );
+    }
+  }
+
+  Future<int> clearVisualMemory() async {
+    final d = await db;
+    return d.delete('meal_visual_memory');
+  }
+
+  // ---------------- PHOTO DRAFTS ("SNAP NOW, LOG LATER") ----------------
+
+  Future<int> insertPhotoDraft({
+    required String date,
+    required String mealLabel,
+    required String imagePath,
+    String? note,
+  }) async {
+    final d = await db;
+    return d.insert('photo_drafts', {
+      'date': date,
+      'meal_label': mealLabel,
+      'image_path': imagePath,
+      'note': note,
+      'created_at_ms': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getPhotoDrafts({int limit = 50}) async {
+    final d = await db;
+    return d.query(
+      'photo_drafts',
+      orderBy: 'created_at_ms DESC',
+      limit: limit,
+    );
+  }
+
+  Future<int> deletePhotoDraft(int id) async {
+    final d = await db;
+    String? imagePath;
+    if (!kIsWeb) {
+      final rows = await d.query(
+        'photo_drafts',
+        columns: ['image_path'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        imagePath = rows.first['image_path'] as String?;
+      }
+    }
+    final deleted = await d.delete('photo_drafts', where: 'id = ?', whereArgs: [id]);
+    if (deleted > 0 && imagePath != null && imagePath.isNotEmpty) {
+      await _deleteOrphanedMealPhoto(d, imagePath);
+    }
+    return deleted;
   }
 
   Future<List<Map<String, Object?>>> getLogRowsForDate(String date) async {

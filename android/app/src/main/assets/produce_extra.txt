@@ -1,0 +1,28 @@
+Juice
+Milk
+Yogurt
+Prepared meal
+Salad
+Mixed plate
+Packaged food
+Drink
+Dessert
+Sandwich
+Bread
+Meat
+Soup
+Pizza
+Rice
+Pasta
+Room
+Furniture
+Empty plate
+Person
+Animal
+Hand
+Phone
+Floor
+Plant
+Computer
+Everyday object
+Kitchen counter

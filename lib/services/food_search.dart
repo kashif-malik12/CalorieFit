@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'package:http/http.dart' as http;
+import '../data/db.dart';
 
 // Public USDA development access. Keep private provider keys out of clients.
 const String _resolvedUsdaApiKey = 'DEMO_KEY';
@@ -206,6 +207,34 @@ class FoodSearchResult {
       'C ${carbs.toStringAsFixed(1)} g | '
       'F ${fat.toStringAsFixed(1)} g'
       '  (per 100 g)';
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'calories': calories,
+        'protein': protein,
+        'carbs': carbs,
+        'fat': fat,
+        'fiber': fiber,
+        'sugar': sugar,
+        'sodium': sodium,
+        'cholesterol': cholesterol,
+        'saturatedFat': saturatedFat,
+        'transFat': transFat,
+      };
+
+  static FoodSearchResult fromJson(Map<String, dynamic> m) => FoodSearchResult(
+        name: (m['name'] as String?) ?? 'Unknown',
+        calories: ((m['calories'] as num?) ?? 0).toDouble(),
+        protein: ((m['protein'] as num?) ?? 0).toDouble(),
+        carbs: ((m['carbs'] as num?) ?? 0).toDouble(),
+        fat: ((m['fat'] as num?) ?? 0).toDouble(),
+        fiber: ((m['fiber'] as num?) ?? 0).toDouble(),
+        sugar: ((m['sugar'] as num?) ?? 0).toDouble(),
+        sodium: ((m['sodium'] as num?) ?? 0).toDouble(),
+        cholesterol: ((m['cholesterol'] as num?) ?? 0).toDouble(),
+        saturatedFat: ((m['saturatedFat'] as num?) ?? 0).toDouble(),
+        transFat: ((m['transFat'] as num?) ?? 0).toDouble(),
+      );
 }
 
 /// USDA nutrient IDs we care about.
@@ -229,9 +258,35 @@ String _titleCase(String s) => s
     .map((w) => w.isEmpty ? '' : w[0].toUpperCase() + w.substring(1))
     .join(' ');
 
-Future<List<FoodSearchResult>> searchFoodsOnline(String query) async {
+const _kUsdaCacheTtlMs = 14 * 24 * 60 * 60 * 1000; // 14 days
+
+Future<List<FoodSearchResult>> searchFoodsOnline(
+  String query, {
+  bool useCache = true,
+}) async {
   final trimmed = query.trim();
   if (trimmed.isEmpty) return [];
+
+  List<FoodSearchResult>? staleCached;
+  if (useCache) {
+    try {
+      final cached = await AppDb.instance.getCachedUsdaQuery(trimmed);
+      if (cached != null) {
+        final raw = cached['payload_json'] as String?;
+        final fetchedAt = ((cached['fetched_at_ms'] as num?) ?? 0).toInt();
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = (jsonDecode(raw) as List)
+              .map((e) => FoodSearchResult.fromJson(e as Map<String, dynamic>))
+              .toList();
+          final age = DateTime.now().millisecondsSinceEpoch - fetchedAt;
+          if (age < _kUsdaCacheTtlMs) return decoded;
+          staleCached = decoded;
+        }
+      }
+    } catch (_) {
+      // Ignore cache failures in unit tests or web
+    }
+  }
 
   final uri = Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search', {
     'query': trimmed,
@@ -244,9 +299,11 @@ Future<List<FoodSearchResult>> searchFoodsOnline(String query) async {
   try {
     response = await http.get(uri).timeout(const Duration(seconds: 12));
   } catch (error) {
+    if (staleCached != null && staleCached.isNotEmpty) return staleCached;
     _throwSearchError(error);
   }
   if (response.statusCode != 200) {
+    if (staleCached != null && staleCached.isNotEmpty) return staleCached;
     _throwHttpError(response.statusCode);
   }
 
@@ -283,6 +340,15 @@ Future<List<FoodSearchResult>> searchFoodsOnline(String query) async {
       saturatedFat: get(1258),
       transFat: get(1257),
     ));
+  }
+
+  if (useCache && results.isNotEmpty) {
+    try {
+      await AppDb.instance.putCachedUsdaQuery(
+        trimmed,
+        jsonEncode(results.map((r) => r.toJson()).toList()),
+      );
+    } catch (_) {}
   }
 
   return results;
