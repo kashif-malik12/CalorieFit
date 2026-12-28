@@ -41,3 +41,4 @@ flutter build appbundle --release
 
 - Preserved non-doc `.md` files: `.agenthub/` (AgentHub internal memory), `output/vision/venv/` (Python package licenses), `ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md` (Apple template placeholder).
 - Backups on `home-web`: daily `02:45 UTC` `bundle_full_vps_backup.sh` → `mega:VPS_Backups/` (30-day retention). CalorieFit is **not** in `backup_to_github_vault.sh`.
+- **Security Audit (`$0` tokens, read-only):** Run **`F:\Dev Projects\Run Security Audit.bat`** (calls `F:\Dev Projects\Automation n8n\scripts\run-all-security-audits.ps1`; daily task **`SecurityAudit-Daily-Quick`** at `08:30`; report at `F:\Dev Projects\Automation n8n\reports\security-summary-latest.html`).
